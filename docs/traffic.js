@@ -3,7 +3,7 @@
   'use strict';
   const measurementId = 'G-Z6BLXSVBLN';
   if (!/^G-[A-Z0-9]+$/.test(measurementId)) return;
-  if (location.protocol !== 'https:' || location.hostname !== 'ariakawa.github.io') return;
+  if (location.protocol !== 'https:' || !['ariakawa.github.io', 'peanutgames.pages.dev'].includes(location.hostname)) return;
   if (window.__peanutTrafficStarted) return;
   window.__peanutTrafficStarted = true;
   window.dataLayer = window.dataLayer || [];
