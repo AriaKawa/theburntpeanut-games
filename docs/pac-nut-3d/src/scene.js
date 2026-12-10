@@ -92,7 +92,7 @@ function crossed(map, w, h, opts = {}) {
 const yawFor = d => { const v = dirs[d]; return Math.atan2(-v.y, v.x); };
 
 // ---------- scene state ----------
-let maze, floorMat, wallMat, edgeMat, glowMat, doorMat, hemi, sun;
+let maze, floorMat, wallMat, edgeMat, doorMat, hemi, sun;
 let burgers, powerUps = new Map(), fruit, peanut, peanutShadow, peanutLight, gun, flash, flashLight;
 const ghostViews = [], bulletPool = [], splatPool = [], sparkPool = [], popups = [];
 let builtLevel = -1, shadowTex, glowTex;
@@ -106,7 +106,7 @@ export function init(canvas) {
   scene = new THREE.Scene();
   scene.background = new THREE.Color('#100b08');
   scene.fog = new THREE.Fog('#100b08', 34, 80);
-  camera = new THREE.PerspectiveCamera(42, 1, .1, 200);
+  camera = new THREE.PerspectiveCamera(42, 1, .1, 420);
   camera.position.set(0, 34, 18);
 
   ART.forEach(load);
@@ -122,10 +122,6 @@ export function init(canvas) {
   Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 60 });
   sun.shadow.bias = -.0008;
   scene.add(hemi, sun);
-
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshStandardMaterial({ color: '#0c0806', roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -.02;
-  scene.add(ground);
 
   // Pickups
   burgers = new THREE.InstancedMesh(new THREE.PlaneGeometry(.75, .69), new THREE.MeshBasicMaterial({ map: tex.burger, alphaTest: .5 }), W * H);
@@ -174,6 +170,131 @@ function blob(size) {
   return m;
 }
 
+// ---------- world around the board ----------
+// Classic trim is a clear gold; the other themes keep their 2D edge colours.
+const trimColor = th => th.id === 'classic' ? '#f2b544' : th.edge;
+const WORLD = {
+  classic: { zenith: '#0d0604', horizon: '#4a1a07', groundTex: 'lava-ground', groundTint: '#8a5a48', groundRepeat: 26, hemiGround: '#3a1406', motes: '#ff8a2a', moteRise: 1.4, stars: 0, prop: null },
+  neighborhood: { zenith: '#081424', horizon: '#36605a', groundTex: 'neighborhood-floor', groundTint: '#8fb89a', groundRepeat: 34, hemiGround: '#12261c', motes: '#d8ff7a', moteRise: .25, stars: 500, prop: 'scenery-neighborhood' },
+  scifi: { zenith: '#02030c', horizon: '#160f44', groundTex: 'scifi-floor', groundTint: '#7d88d0', groundRepeat: 34, hemiGround: '#0a0a30', motes: '#4ef0ff', moteRise: .6, stars: 1100, prop: 'scenery-scifi' },
+  fantasy: { zenith: '#0b0416', horizon: '#3a1a4e', groundTex: 'fantasy-floor', groundTint: '#a888c0', groundRepeat: 34, hemiGround: '#1c0e26', motes: '#9cffd6', moteRise: .35, stars: 800, prop: 'scenery-fantasy' },
+};
+const BASE_DROP = 2.4;
+let world, motes, moteData;
+const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+
+function skyDome(w) {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { zenith: { value: new THREE.Color(w.zenith) }, horizon: { value: new THREE.Color(w.horizon) } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 zenith; uniform vec3 horizon; varying vec3 vP; void main(){ float h = clamp(vP.y * 1.6 + .08, 0.0, 1.0); gl_FragColor = vec4(mix(horizon, zenith, pow(h, .7)), 1.0);\n#include <colorspace_fragment>\n}',
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(160, 32, 16), mat);
+}
+
+function buildWorld(th) {
+  if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose(); if (o.material && o.material !== edgeMat) o.material.dispose?.(); }); }
+  world = new THREE.Group();
+  const w = WORLD[th.id];
+  scene.background = new THREE.Color(w.horizon);
+  scene.fog = new THREE.Fog(w.horizon, 60, 170);
+  hemi.groundColor.set(w.hemiGround);
+  world.add(skyDome(w));
+
+  // Ground far below, and a raised base the board sits on.
+  const gt = themedTexture(w.groundTex, [w.groundRepeat, w.groundRepeat]);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ map: gt, color: w.groundTint, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -BASE_DROP;
+  world.add(ground);
+  const m = .7, base = new Builder();
+  base.box(-W / 2 - m, W / 2 + m, -BASE_DROP, -.003, -H / 2 - m, H / 2 + m, 1 / 3);
+  const baseMesh = new THREE.Mesh(base.geometry(), new THREE.MeshStandardMaterial({ map: themedTexture(th.id === 'classic' ? 'rock' : th.id + '-wall'), color: '#8c8088', roughness: .9 }));
+  baseMesh.receiveShadow = true;
+  const rim = new Builder(), r = .09;
+  rim.box(-W / 2 - m - .01, W / 2 + m + .01, -.16, 0, -H / 2 - m - .01, -H / 2 - m + r);
+  rim.box(-W / 2 - m - .01, W / 2 + m + .01, -.16, 0, H / 2 + m - r, H / 2 + m + .01);
+  rim.box(-W / 2 - m - .01, -W / 2 - m + r, -.16, 0, -H / 2 - m, H / 2 + m);
+  rim.box(W / 2 + m - r, W / 2 + m + .01, -.16, 0, -H / 2 - m, H / 2 + m);
+  world.add(baseMesh, new THREE.Mesh(rim.geometry(), edgeMat));
+
+  // Scenery ring: the theme's prop art standing around the board, or lava spires for the Original map.
+  // A near band hugging the base (seen from the Arcade and Follow cameras) and a far ring for the horizon.
+  const spots = [], hw = W / 2 + 3, hh = H / 2 + 3, per = 2 * (hw + hh);
+  for (let i = 0; i < 30; i++) {
+    let t = ((i + rand() * .6) / 30) * per * 2, x, z;
+    const out = 1.5 + rand() * 7;
+    if (t < 2 * hw) { x = -hw + t; z = -hh - out; }
+    else if ((t -= 2 * hw) < 2 * hh) { x = hw + out; z = -hh + t; }
+    else if ((t -= 2 * hh) < 2 * hw) { x = hw - t; z = hh + out; }
+    else { t -= 2 * hw; x = -hw - out; z = hh - t; }
+    spots.push([x, z, .5 + rand() * .45]);
+  }
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + rand() * .25, d = 40 + rand() * 30;
+    spots.push([Math.cos(a) * d * 1.1, Math.sin(a) * d, .9 + rand() * .8]);
+  }
+  if (w.prop) {
+    const map = load(w.prop);
+    for (const [x, z, s] of spots) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, alphaTest: .3, fog: true }));
+      sp.center.set(.5, .04);
+      const size = 7 * s;
+      sp.scale.set(size, size, 1);
+      sp.position.set(x, -BASE_DROP, z);
+      world.add(sp);
+    }
+  } else {
+    const rockMat = new THREE.MeshStandardMaterial({ map: themedTexture('rock', [1, 2]), color: '#c09080', emissive: '#5a1a06', emissiveIntensity: .9, roughness: 1, flatShading: true });
+    const poolMat = new THREE.MeshBasicMaterial({ map: glowTex, color: '#ff5a10', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const [x, z, s] of spots) {
+      const h = 4 + s * 7, spire = new THREE.Mesh(new THREE.ConeGeometry(1.2 + s * 1.6, h, 6 + Math.floor(rand() * 3), 1), rockMat);
+      spire.position.set(x, -BASE_DROP + h / 2 - .2, z); spire.rotation.y = rand() * 6;
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(7 * s, 7 * s), poolMat);
+      pool.rotation.x = -Math.PI / 2; pool.position.set(x + 1.5, -BASE_DROP + .05, z + 1);
+      world.add(spire, pool);
+    }
+  }
+
+  // Stars on the upper dome.
+  if (w.stars) {
+    const p = new Float32Array(w.stars * 3);
+    for (let i = 0; i < w.stars; i++) {
+      const a = rand() * Math.PI * 2, e = .12 + rand() * 1.3, R = 150;
+      p.set([Math.cos(a) * Math.cos(e) * R, Math.sin(e) * R, Math.sin(a) * Math.cos(e) * R], i * 3);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    world.add(new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: 1.1, sizeAttenuation: true, fog: false, transparent: true, opacity: .85 })));
+  }
+
+  // Drifting motes: embers, fireflies, data sparks or fairy dust.
+  const N = 260, mp = new Float32Array(N * 3);
+  moteData = [];
+  for (let i = 0; i < N; i++) {
+    const x = (rand() - .5) * 90, z = (rand() - .5) * 90, y = -BASE_DROP + rand() * 16;
+    mp.set([x, y, z], i * 3);
+    moteData.push({ x, z, y, phase: rand() * 6.28, speed: w.moteRise * (.5 + rand()) });
+  }
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3));
+  motes = new THREE.Points(mg, new THREE.PointsMaterial({ map: glowTex, color: w.motes, size: .55, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  world.add(motes);
+  scene.add(world);
+}
+
+function updateMotes(dt) {
+  if (!motes) return;
+  const p = motes.geometry.attributes.position.array;
+  moteData.forEach((m, i) => {
+    m.y += m.speed * dt;
+    if (m.y > 14) m.y = -BASE_DROP;
+    p[i * 3] = m.x + Math.sin(clock * .7 + m.phase) * .8;
+    p[i * 3 + 1] = m.y;
+    p[i * 3 + 2] = m.z + Math.cos(clock * .6 + m.phase) * .8;
+  });
+  motes.geometry.attributes.position.needsUpdate = true;
+  motes.material.opacity = .6 + Math.sin(clock * 2) * .15;
+}
+
 // ---------- maze ----------
 function themedTexture(name, repeat) {
   const t = load(name).clone();
@@ -200,21 +321,20 @@ function buildMaze() {
   maze.add(floor);
 
   // Walls: one solid shape per wall run, inset only on faces that meet a corridor.
-  const walls = new Builder(), edges = new Builder(), glow = new Builder();
-  const e = .045, g = .11;
+  // Trim: a thin cap hugging each exposed top edge (a rim on the top face and a band down the side),
+  // flush with the block rather than a light floating above it.
+  const walls = new Builder(), trim = new Builder();
+  const tw = .075, tz = .004;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (G.map[y][x] !== '#') continue;
     const left = !isWall(x - 1, y), right = !isWall(x + 1, y), top = !isWall(x, y - 1), bottom = !isWall(x, y + 1);
     const x0 = wx(x) + (left ? INSET : 0), x1 = wx(x + 1) - (right ? INSET : 0), z0 = wz(y) + (top ? INSET : 0), z1 = wz(y + 1) - (bottom ? INSET : 0);
     walls.box(x0, x1, 0, WALL_H, z0, z1, classic ? 1 : 1 / 3);
-    const edge = (b, w, h) => {
-      if (top) b.box(x0 - w, x1 + w, WALL_H - h, WALL_H + h * .4, z0 - w, z0 + w);
-      if (bottom) b.box(x0 - w, x1 + w, WALL_H - h, WALL_H + h * .4, z1 - w, z1 + w);
-      if (left) b.box(x0 - w, x0 + w, WALL_H - h, WALL_H + h * .4, z0 - w, z1 + w);
-      if (right) b.box(x1 - w, x1 + w, WALL_H - h, WALL_H + h * .4, z0 - w, z1 + w);
-    };
-    edge(edges, e, e);
-    edge(glow, g, g * .6);
+    const yb = WALL_H - tw * 1.3, yt = WALL_H + tz;
+    if (top) trim.box(x0 - tz, x1 + tz, yb, yt, z0 - tz, z0 + tw);
+    if (bottom) trim.box(x0 - tz, x1 + tz, yb, yt, z1 - tw, z1 + tz);
+    if (left) trim.box(x0 - tz, x0 + tw, yb, yt, z0 - tz, z1 + tz);
+    if (right) trim.box(x1 - tw, x1 + tz, yb, yt, z0 - tz, z1 + tz);
   }
   wallMat = new THREE.MeshStandardMaterial({
     map: themedTexture(classic ? 'wall' : th.id + '-wall'),
@@ -222,9 +342,8 @@ function buildMaze() {
   });
   const wallMesh = new THREE.Mesh(walls.geometry(), wallMat);
   wallMesh.castShadow = wallMesh.receiveShadow = true;
-  edgeMat = new THREE.MeshBasicMaterial({ color: th.edge });
-  glowMat = new THREE.MeshBasicMaterial({ color: th.glow, transparent: true, opacity: .28, blending: THREE.AdditiveBlending, depthWrite: false });
-  maze.add(wallMesh, new THREE.Mesh(edges.geometry(), edgeMat), new THREE.Mesh(glow.geometry(), glowMat));
+  edgeMat = new THREE.MeshStandardMaterial({ color: trimColor(th), emissive: trimColor(th), emissiveIntensity: .45, roughness: .4, metalness: .35 });
+  maze.add(wallMesh, new THREE.Mesh(trim.geometry(), edgeMat));
 
   // Ghost-house door
   doorMat = new THREE.MeshBasicMaterial({ color: th.accent, transparent: true, opacity: .85 });
@@ -234,11 +353,12 @@ function buildMaze() {
 
   // Tunnel mouths fade into the dark.
   for (const side of [-1, 1]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 1), new THREE.MeshBasicMaterial({ color: '#100b08', transparent: true, opacity: .9, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2; m.position.set(side * (W / 2 + 1.5), .02, wz(14) + .5);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(.72, 1), new THREE.MeshBasicMaterial({ color: '#0a0705', transparent: true, opacity: .92, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(side * (W / 2 + .36), .004, wz(14) + .5);
     maze.add(m);
   }
   scene.add(maze);
+  buildWorld(th);
 
   hemi.color.set('#ffe6c4').lerp(new THREE.Color(th.glow), classic ? 0 : .35);
 
@@ -319,18 +439,18 @@ function updateCamera(dt, px, pz) {
   lastPX = px;
   const aspect = camera.aspect;
   if (camMode === 'arcade') {
-    const fit = Math.max(1, 1.18 / aspect);
-    desired.set(0, 31 * fit, 15.5 * fit); desiredLook.set(0, 0, 1.2);
+    const fit = Math.max(1.36, 1.62 / aspect);
+    desired.set(0, 31 * fit, 15.5 * fit); desiredLook.set(0, 0, 1.6);
   } else if (camMode === 'follow') {
     const fit = Math.max(1, .95 / aspect);
-    const tx = THREE.MathUtils.clamp(px, -W / 2 + 5.5, W / 2 - 5.5), tz = THREE.MathUtils.clamp(pz, -H / 2 + 4.5, H / 2 - 3.5);
-    desired.set(tx, 11.5 * fit, tz + 6.8 * fit); desiredLook.set(tx, 0, tz - .3);
+    const tx = THREE.MathUtils.clamp(px, -W / 2 + 6.5, W / 2 - 6.5), tz = THREE.MathUtils.clamp(pz, -H / 2 + 5, H / 2 - 4);
+    desired.set(tx, 13.2 * fit, tz + 7.8 * fit); desiredLook.set(tx, 0, tz - .3);
   } else {
     const target = yawFor(G.player.dir);
     let d = target - chaseYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     chaseYaw = snap ? target : chaseYaw + d * (1 - Math.exp(-dt * 7));
     const fx = Math.cos(chaseYaw), fz = -Math.sin(chaseYaw);
-    desired.set(px - fx * 3.9, 4.4, pz - fz * 3.9); desiredLook.set(px + fx * 3.2, 0, pz + fz * 3.2);
+    desired.set(px - fx * 4.4, 4.9, pz - fz * 4.4); desiredLook.set(px + fx * 3.4, 0, pz + fz * 3.4);
   }
   const k = snap ? 1 : 1 - Math.exp(-dt * (camMode === 'chase' ? 9 : 5));
   camera.position.lerp(desired, k); look.lerp(desiredLook, k);
@@ -361,8 +481,9 @@ export function render(dt) {
   const th = G.theme, armed = G.weapon > 0, P = G.player, pp = pos(P), px = wx(pp.x), pz = wz(pp.y);
   updateCamera(dt, px, pz);
 
-  edgeMat.color.set(armed ? th.accent : th.edge);
-  glowMat.color.set(armed ? th.accent : th.glow);
+  const trimNow = armed ? th.accent : trimColor(th);
+  edgeMat.color.set(trimNow); edgeMat.emissive.set(trimNow);
+  updateMotes(dt);
 
   // Burgers: camera-facing instances.
   let n = 0;

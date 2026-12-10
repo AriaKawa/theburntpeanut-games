@@ -57,14 +57,15 @@ function show() {
     if (pendingRun) setTimeout(() => $('#initials').focus({ preventScroll: true }), 50);
   }
   overlay.style.display = 'flex';
+  document.body.classList.add('overlay-up');
   $('#start').className = 'icon ' + (dead ? 'restart' : 'play');
   $('#start').setAttribute('aria-label', dead ? 'Try again' : G.mode === 'paused' ? 'Resume' : "Let's Ride");
   $('.hero').style.filter = dead ? 'grayscale(1)' : 'none';
   sfx.deathMix(dead);
 }
 on('overlay', show);
-on('start', () => { overlay.style.display = 'none'; $('#board-panel')?.remove(); sfx.deathMix(false); sfx.playMusic(); canvas.focus({ preventScroll: true }); });
-on('resume', () => { overlay.style.display = 'none'; canvas.focus({ preventScroll: true }); });
+on('start', () => { overlay.style.display = 'none'; document.body.classList.remove('overlay-up'); sfx.deathMix(false); sfx.playMusic(); canvas.focus({ preventScroll: true }); });
+on('resume', () => { overlay.style.display = 'none'; document.body.classList.remove('overlay-up'); canvas.focus({ preventScroll: true }); });
 on('beep', sfx.beep);
 on('shot', sfx.gunShot);
 on('death', () => { sfx.deathSound(); sfx.stopGunSound(); });
