@@ -1,7 +1,7 @@
 // Pac Nut rules, ported 1:1 from the 2D engine (pac-nut-arcade-github/pac-nut/engine.js).
 // Positions are in tile units: pos() returns tile centres (x + .5, y + .5). No DOM or drawing here;
 // the page and the 3D scene listen through on(event, fn).
-import { MAZES } from './mazes.js';
+import { MAZES } from './mazes.js?v=20261209b';
 
 export const W = 28, H = 31, TUNNEL_ROW = 14;
 export const MAP_THEMES = [

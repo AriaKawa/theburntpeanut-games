@@ -1,6 +1,6 @@
 // 3D presentation of the Pac Nut rules: textured maze, billboarded art, lights, effects and cameras.
-import * as THREE from '../vendor/three.module.js';
-import { G, W, H, dirs, pos } from './rules.js';
+import * as THREE from '../vendor/three.module.js?v=20261209b';
+import { G, W, H, dirs, pos } from './rules.js?v=20261209b';
 
 const WALL_H = .95, INSET = .2;
 const wx = x => x - W / 2, wz = y => y - H / 2;
