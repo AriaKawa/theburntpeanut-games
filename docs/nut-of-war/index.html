@@ -111,7 +111,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"age-of-nut-v12.pck","experimentalVK":false,"fileSizes":{"age-of-nut-v12.pck":83446336,"index.wasm":39509339},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"age-of-nut-v13.pck","experimentalVK":false,"fileSizes":{"age-of-nut-v13.pck":83443200,"index.wasm":39509339},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -211,9 +211,10 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 
 		async function loadPatchedPack() {
-			const [rawBase, instructions] = await Promise.all([
+			const [rawBase, previousInstructions, instructions] = await Promise.all([
 				fetchFile(basePack),
 				fetchFile('age-of-nut-v12.patch.json').then(response => response.json()),
+				fetchFile('age-of-nut-v13.patch.json').then(response => response.json()),
 			]);
 			const base = new Uint8Array(baseSize);
 			const reader = rawBase.body.getReader();
@@ -227,19 +228,30 @@ const engine = new Engine(GODOT_CONFIG);
 				loaded += value.length;
 				statusProgress.value = loaded;
 			}
-			if (loaded !== base.length || !Array.isArray(instructions)) throw new Error('Incomplete game update.');
+			if (loaded !== base.length || !Array.isArray(previousInstructions) || !Array.isArray(instructions)) throw new Error('Incomplete game update.');
 			const result = new Uint8Array(packSize);
 			let cursor = 0;
 			for (const part of instructions) {
 				let chunk;
 				if (typeof part === 'string') {
 					chunk = Uint8Array.from(atob(part), char => char.charCodeAt(0));
-				} else {
+				} else if (Array.isArray(part) && part.length === 3) {
+					const [literal, offset, size] = part;
+					if (!Number.isInteger(literal) || literal < 0 || typeof previousInstructions[literal] !== 'string'
+						|| !Number.isInteger(offset) || !Number.isInteger(size) || offset < 0 || size < 1) {
+						throw new Error('Invalid reused game data.');
+					}
+					const bytes = atob(previousInstructions[literal]);
+					if (offset + size > bytes.length) throw new Error('Truncated reused game data.');
+					chunk = Uint8Array.from(bytes.slice(offset, offset + size), char => char.charCodeAt(0));
+				} else if (Array.isArray(part) && part.length === 2) {
 					const [offset, size] = part;
 					if (!Number.isInteger(offset) || !Number.isInteger(size) || offset < 0 || size < 1 || offset + size > base.length) {
 						throw new Error('Invalid game patch range.');
 					}
 					chunk = base.subarray(offset, offset + size);
+				} else {
+					throw new Error('Invalid game patch operation.');
 				}
 				if (cursor + chunk.length > result.length) throw new Error('Invalid game patch length.');
 				result.set(chunk, cursor);
@@ -247,7 +259,7 @@ const engine = new Engine(GODOT_CONFIG);
 			}
 			const hash = await crypto.subtle.digest('SHA-256', result);
 			const checksum = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
-			if (cursor !== packSize || checksum !== 'b2b7726298f95dea3d8231648a7b587f630f73aa35bab340beee6fee15401297') throw new Error('Game update verification failed.');
+			if (cursor !== packSize || checksum !== '236822095ac77d6d0200d977b8061ad8b3288ef37adf4e29f8c96528779324a5') throw new Error('Game update verification failed.');
 			await engine.preloadFile(result, packName);
 		}
 
