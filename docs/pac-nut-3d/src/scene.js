@@ -1,6 +1,6 @@
 // 3D presentation of the Pac Nut rules: textured maze, billboarded art, lights, effects and cameras.
-import * as THREE from '../vendor/three.module.js?v=20261210a';
-import { G, W, H, dirs, pos } from './rules.js?v=20261210a';
+import * as THREE from '../vendor/three.module.js?v=20261210b';
+import { G, W, H, dirs, pos } from './rules.js?v=20261210b';
 
 const WALL_H = .95, INSET = .2;
 const wx = x => x - W / 2, wz = y => y - H / 2;
@@ -93,7 +93,7 @@ const yawFor = d => { const v = dirs[d]; return Math.atan2(-v.y, v.x); };
 
 // ---------- scene state ----------
 let maze, floorMat, wallMat, edgeMat, doorMat, hemi, sun;
-let burgers, powerUps = new Map(), fruit, peanut, peanutShadow, peanutLight, gun, flash, flashLight;
+let burgers, powerUps = new Map(), fruit, peanut, peanutHalo, peanutShadow, peanutLight, gun, flash, flashLight;
 const ghostViews = [], bulletPool = [], splatPool = [], sparkPool = [], popups = [];
 let builtLevel = -1, shadowTex, glowTex, lavaMat, muzzle = 0, wasFiring = false;
 const walk = { x: 0, y: 0, amp: 0, phase: 0, face: '', turn: 0 };
@@ -153,7 +153,11 @@ export function init(canvas) {
   peanut = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex['peanut-down-0'], alphaTest: .35 }));
   peanut.scale.set(1.05, 1.4, 1);
   peanutShadow = blob(.9);
-  peanutLight = new THREE.PointLight('#ffd08a', 6, 7, 1.6);
+  // A soft warm halo behind him and a tight light pool on the floor, like the ghosts' coloured glow.
+  peanutHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffb257', transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false }));
+  peanutHalo.scale.set(2, 2.5, 1);
+  scene.add(peanutHalo);
+  peanutLight = new THREE.PointLight('#ffc27a', 3.4, 3.8, 1.6);
   gun = crossed(tex.ak, 1.2, .35, { transparent: false, alphaTest: .4, depthWrite: true });
   flash = crossed(tex.flash, .9, .67, { blending: THREE.AdditiveBlending });
   flashLight = new THREE.PointLight('#ffb347', 0, 6, 1.5);
@@ -620,9 +624,14 @@ export function render(dt) {
   peanut.material.color.setScalar(starting ? 1.25 + Math.sin(clock * 6) * .08 : 1);
   peanut.visible = G.mode !== 'over' || G.deathTimer > 0;
   peanutShadow.position.set(px, .015, pz + .05);
-  peanutLight.position.set(px, 1.4, pz + .3);
-  peanutLight.intensity = starting ? 9 + Math.sin(clock * 6) * 2 : armed ? 8 : 5;
-  peanutLight.color.set(armed ? th.accent : '#ffd08a');
+  peanutLight.position.set(px, .9, pz);
+  peanutLight.intensity = starting ? 4.5 + Math.sin(clock * 6) : armed ? 4.2 : 3.4;
+  camera.getWorldDirection(camFwd);
+  peanutHalo.position.set(px + camFwd.x * .3, peanut.position.y + (dying ? 0 : .7), pz + camFwd.z * .3);
+  peanutHalo.material.color.set(armed ? th.accent : '#ffb257');
+  peanutHalo.material.opacity = (starting ? .38 + Math.sin(clock * 6) * .06 : .3) * peanut.material.opacity;
+  peanutHalo.visible = peanut.visible;
+  peanutLight.color.set(armed ? th.accent : '#ffc27a');
 
   // Held AK and muzzle flash
   const v = dirs[P.dir], yaw = yawFor(P.dir);

@@ -1,7 +1,7 @@
 // Pac Nut rules, ported 1:1 from the 2D engine (pac-nut-arcade-github/pac-nut/engine.js).
 // Positions are in tile units: pos() returns tile centres (x + .5, y + .5). No DOM or drawing here;
 // the page and the 3D scene listen through on(event, fn).
-import { MAZES } from './mazes.js?v=20261210a';
+import { MAZES } from './mazes.js?v=20261210b';
 
 export const W = 28, H = 31, TUNNEL_ROW = 14;
 export const MAP_THEMES = [
@@ -63,6 +63,7 @@ export function makeLevel() {
   applyMap();
   G.dots.clear();
   G.map.forEach((row, y) => [...row].forEach((c, x) => { if (c === '.' || c === 'o') G.dots.set(x + ',' + y, c === 'o' ? 'power' : 'can'); }));
+  G.dots.delete('13,23'); // the peanut's start tile is left empty
   G.totalDots = G.dots.size; G.eaten = 0; G.roundTime = 0; G.fruit = null; G.fruitTriggers.clear();
   G.levelId++;
   positions();
@@ -223,7 +224,9 @@ function onCenter(a) {
 
 // Consume the whole step, including leftover distance after crossing tile centres.
 function move(a, dt) {
-  if (a.hold > 0) { const used = Math.min(dt, a.hold); a.hold -= used; dt -= used; }
+  // Eating pauses (1/60 s a burger, 3/60 s an AK) are paid as a brief slowdown instead of a dead stop:
+  // the same total delay, without the stop-go stutter a 3D follow camera makes obvious.
+  if (a.hold > 0) { const used = Math.min(dt * .15, a.hold); a.hold -= used; dt -= used; }
   let remaining = dt * speed(a), guard = 0;
   while (remaining > 1e-9 && guard++ < 8) {
     if (a.progress === 0) {
@@ -244,14 +247,7 @@ function move(a, dt) {
         a.offsetX = -v.x * .25; a.offsetY = -v.y * .25; a.offsetRemaining = .25; a.progress = 0;
         collect(); a.dir = a.next;
       } else { a.progress = 0; a.px = a.x; a.py = a.y; onCenter(a); }
-      if (a === G.player) {
-        if (G.mode !== 'playing') break;
-        if (a.hold > 0) {
-          const used = Math.min(remaining, a.hold * speed(a));
-          a.hold -= used / speed(a); remaining -= used;
-          if (a.hold > 0) break;
-        }
-      }
+      if (a === G.player && G.mode !== 'playing') break;
     }
   }
 }
