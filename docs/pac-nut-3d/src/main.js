@@ -1,6 +1,6 @@
-import { G, on, start, pause, toReady, setDirection, fire, update, makeLevel } from './rules.js?v=20261209b';
-import * as view from './scene.js?v=20261209b';
-import * as sfx from './audio.js?v=20261209b';
+import { G, on, start, pause, toReady, setDirection, fire, update, makeLevel } from './rules.js?v=20261209c';
+import * as view from './scene.js?v=20261209c';
+import * as sfx from './audio.js?v=20261209c';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game'), overlay = $('#overlay');
@@ -91,7 +91,6 @@ function ui() {
     $('#fire').setAttribute('aria-label', a ? 'AK-47 automatic fire' : 'AK-47 pickup required');
     document.body.classList.toggle('armed', a);
   });
-  if (armed) $('#fire').style.setProperty('--ammo', Math.min(1, G.weapon / 6));
   const ready = G.mode === 'playing' && G.readyTimer > 0;
   set('ready', ready, r => $('#ready-banner').hidden = !r);
   set('level', G.level, () => { });
@@ -186,13 +185,18 @@ makeLevel();
 ui();
 show();
 
-let prev = performance.now(), acc = 0;
+// The rules advance by exactly the frame's elapsed time, in steps of at most 1/120 s. A fixed-step
+// accumulator moved actors in uneven 1-3 step jumps per frame while the camera moved smoothly, which
+// read as stutter (worst with 24-tile/s bullets).
+let prev = performance.now();
 function frame(t) {
   const dt = Math.min((t - prev) / 1000, .05);
-  prev = t; acc += dt;
-  while (acc >= 1 / 120) { update(1 / 120); acc -= 1 / 120; }
+  prev = t;
+  let left = dt;
+  while (left > 1e-6) { const step = Math.min(left, 1 / 120); update(step); left -= step; }
   ui();
   view.render(G.mode === 'paused' ? 0 : dt);
+  view.adapt(dt, G.mode === 'playing' && !document.hidden);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

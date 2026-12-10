@@ -1,6 +1,6 @@
 // 3D presentation of the Pac Nut rules: textured maze, billboarded art, lights, effects and cameras.
-import * as THREE from '../vendor/three.module.js?v=20261209b';
-import { G, W, H, dirs, pos } from './rules.js?v=20261209b';
+import * as THREE from '../vendor/three.module.js?v=20261209c';
+import { G, W, H, dirs, pos } from './rules.js?v=20261209c';
 
 const WALL_H = .95, INSET = .2;
 const wx = x => x - W / 2, wz = y => y - H / 2;
@@ -95,14 +95,31 @@ const yawFor = d => { const v = dirs[d]; return Math.atan2(-v.y, v.x); };
 let maze, floorMat, wallMat, edgeMat, doorMat, hemi, sun;
 let burgers, powerUps = new Map(), fruit, peanut, peanutShadow, peanutLight, gun, flash, flashLight;
 const ghostViews = [], bulletPool = [], splatPool = [], sparkPool = [], popups = [];
-let builtLevel = -1, shadowTex, glowTex;
+let builtLevel = -1, shadowTex, glowTex, lavaMat, muzzle = 0, wasFiring = false;
+
+// Dynamic resolution: if the game keeps missing ~50 fps while playing, render fewer pixels.
+// Browsers fall from 60 straight to 30 fps when a frame overruns, which feels far worse than a slightly softer image.
+let baseRatio = 1, ratio = 1, slowTime = 0;
+export function adapt(dt, active) {
+  if (!active || dt > .1) { slowTime = 0; return; }
+  if (dt > 1 / 48) slowTime += dt; else slowTime = Math.max(0, slowTime - dt * .5);
+  const floor = Math.max(.6, baseRatio * .5);
+  if (slowTime > .6 && ratio > floor + .01) {
+    ratio = Math.max(floor, ratio - .2);
+    renderer.setPixelRatio(ratio);
+    slowTime = 0;
+  }
+}
+export const renderScale = () => ratio;
 
 export function init(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  ratio = baseRatio = Math.min(devicePixelRatio || 1, 1.5);
+  renderer.setPixelRatio(ratio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false; // only the static walls cast shadows: redrawn when the maze is built
   scene = new THREE.Scene();
   scene.background = new THREE.Color('#100b08');
   scene.fog = new THREE.Fog('#100b08', 34, 80);
@@ -174,7 +191,7 @@ function blob(size) {
 // Classic trim is a clear gold; the other themes keep their 2D edge colours.
 const trimColor = th => th.id === 'classic' ? '#f2b544' : th.edge;
 const WORLD = {
-  classic: { zenith: '#0d0604', horizon: '#4a1a07', groundTex: 'lava-ground', groundTint: '#8a5a48', groundRepeat: 26, hemiGround: '#3a1406', motes: '#ff8a2a', moteRise: 1.4, stars: 0, prop: null },
+  classic: { lava: true, zenith: '#0d0604', horizon: '#4a1a07', groundTex: 'lava-ground', groundTint: '#8a5a48', groundRepeat: 26, hemiGround: '#3a1406', motes: '#ff8a2a', moteRise: 1.4, stars: 0, prop: null },
   neighborhood: { zenith: '#081424', horizon: '#36605a', groundTex: 'neighborhood-floor', groundTint: '#8fb89a', groundRepeat: 34, hemiGround: '#12261c', motes: '#d8ff7a', moteRise: .25, stars: 500, prop: 'scenery-neighborhood' },
   scifi: { zenith: '#02030c', horizon: '#160f44', groundTex: 'scifi-floor', groundTint: '#7d88d0', groundRepeat: 34, hemiGround: '#0a0a30', motes: '#4ef0ff', moteRise: .6, stars: 1100, prop: 'scenery-scifi' },
   fantasy: { zenith: '#0b0416', horizon: '#3a1a4e', groundTex: 'fantasy-floor', groundTint: '#a888c0', groundRepeat: 34, hemiGround: '#1c0e26', motes: '#9cffd6', moteRise: .35, stars: 800, prop: 'scenery-fantasy' },
@@ -193,7 +210,50 @@ function skyDome(w) {
   return new THREE.Mesh(new THREE.SphereGeometry(160, 32, 16), mat);
 }
 
+function lavaMaterial() {
+  const noise = loader.load('assets/lava-noise.webp');
+  noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
+  noise.colorSpace = THREE.NoColorSpace;
+  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, baseHalf: { value: new THREE.Vector2(W / 2 + .7, H / 2 + .7) } }]);
+  uniforms.noise = { value: noise };
+  return lavaMat = new THREE.ShaderMaterial({
+    uniforms, fog: true,
+    vertexShader: `varying vec2 vW;
+#include <fog_pars_vertex>
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xz;
+  vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
+#include <fog_vertex>
+}`,
+    fragmentShader: `uniform sampler2D noise; uniform float time; uniform vec2 baseHalf; varying vec2 vW;
+#include <fog_pars_fragment>
+void main() {
+  vec2 p = vW * .04;
+  vec3 flow = texture2D(noise, p * .45 + vec2(time * .005, time * .003)).rgb;
+  vec2 q = p + (flow.br - .5) * .22 + vec2(time * .010, -time * .006);
+  float crack = texture2D(noise, q).g;
+  float field = texture2D(noise, p * .3 - vec2(time * .004, time * .006)).r;
+  vec2 e = abs(vW) - baseHalf;
+  float db = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0);
+  float shore = exp(-max(db, 0.0) * .45);
+  float molten = smoothstep(.62, .86, field + shore * .35);
+  float seam = 1.0 - smoothstep(0.0, .1 + molten * .6, crack);
+  float heat = max(seam * (.45 + .55 * field), molten);
+  heat *= .88 + .12 * sin(time * 1.6 + field * 14.0 + crack * 6.0);
+  float grain = texture2D(noise, q * 3.7).r;
+  vec3 col = mix(vec3(.012, .006, .004), vec3(.05, .02, .012), grain);
+  col = mix(col, vec3(.55, .04, .005), smoothstep(.06, .4, heat));
+  col = mix(col, vec3(1.0, .26, .02), smoothstep(.4, .75, heat));
+  col = mix(col, vec3(1.0, .72, .25), smoothstep(.82, 1.0, heat));
+  gl_FragColor = vec4(col, 1.0);
+#include <colorspace_fragment>
+#include <fog_fragment>
+}`,
+  });
+}
+
 function buildWorld(th) {
+  lavaMat = null;
   if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose(); if (o.material && o.material !== edgeMat) o.material.dispose?.(); }); }
   world = new THREE.Group();
   const w = WORLD[th.id];
@@ -204,12 +264,12 @@ function buildWorld(th) {
 
   // Ground far below, and a raised base the board sits on.
   const gt = themedTexture(w.groundTex, [w.groundRepeat, w.groundRepeat]);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ map: gt, color: w.groundTint, roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), w.lava ? lavaMaterial() : new THREE.MeshLambertMaterial({ map: gt, color: w.groundTint }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -BASE_DROP;
   world.add(ground);
   const m = .7, base = new Builder();
   base.box(-W / 2 - m, W / 2 + m, -BASE_DROP, -.003, -H / 2 - m, H / 2 + m, 1 / 3);
-  const baseMesh = new THREE.Mesh(base.geometry(), new THREE.MeshStandardMaterial({ map: themedTexture(th.id === 'classic' ? 'rock' : th.id + '-wall'), color: '#8c8088', roughness: .9 }));
+  const baseMesh = new THREE.Mesh(base.geometry(), new THREE.MeshLambertMaterial({ map: themedTexture(th.id === 'classic' ? 'rock' : th.id + '-wall'), color: '#8c8088', emissive: w.lava ? '#3a0e02' : '#000000' }));
   baseMesh.receiveShadow = true;
   const rim = new Builder(), r = .09;
   rim.box(-W / 2 - m - .01, W / 2 + m + .01, -.16, 0, -H / 2 - m - .01, -H / 2 - m + r);
@@ -228,11 +288,11 @@ function buildWorld(th) {
     else if ((t -= 2 * hw) < 2 * hh) { x = hw + out; z = -hh + t; }
     else if ((t -= 2 * hh) < 2 * hw) { x = hw - t; z = hh + out; }
     else { t -= 2 * hw; x = -hw - out; z = hh - t; }
-    spots.push([x, z, .5 + rand() * .45]);
+    spots.push([x, z, .5 + rand() * .45, true]);
   }
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * Math.PI * 2 + rand() * .25, d = 40 + rand() * 30;
-    spots.push([Math.cos(a) * d * 1.1, Math.sin(a) * d, .9 + rand() * .8]);
+    spots.push([Math.cos(a) * d * 1.1, Math.sin(a) * d, .9 + rand() * .8, false]);
   }
   if (w.prop) {
     const map = load(w.prop);
@@ -245,14 +305,26 @@ function buildWorld(th) {
       world.add(sp);
     }
   } else {
-    const rockMat = new THREE.MeshStandardMaterial({ map: themedTexture('rock', [1, 2]), color: '#c09080', emissive: '#5a1a06', emissiveIntensity: .9, roughness: 1, flatShading: true });
-    const poolMat = new THREE.MeshBasicMaterial({ map: glowTex, color: '#ff5a10', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    for (const [x, z, s] of spots) {
-      const h = 4 + s * 7, spire = new THREE.Mesh(new THREE.ConeGeometry(1.2 + s * 1.6, h, 6 + Math.floor(rand() * 3), 1), rockMat);
-      spire.position.set(x, -BASE_DROP + h / 2 - .2, z); spire.rotation.y = rand() * 6;
-      const pool = new THREE.Mesh(new THREE.PlaneGeometry(7 * s, 7 * s), poolMat);
-      pool.rotation.x = -Math.PI / 2; pool.position.set(x + 1.5, -BASE_DROP + .05, z + 1);
-      world.add(spire, pool);
+    // Basalt crags standing in the lava sea, lit from below by its glow.
+    const heatMap = canvasTexture(64, (c, n) => {
+      const g = c.createLinearGradient(0, n, 0, 0);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(.12, '#a0a0a0'); g.addColorStop(.4, '#101010'); g.addColorStop(1, '#000000');
+      c.fillStyle = g; c.fillRect(0, 0, n, n);
+    });
+    const rockMat = new THREE.MeshLambertMaterial({ map: themedTexture('rock', [3, 2]), color: '#a09088', emissive: '#ff5a14', emissiveMap: heatMap, flatShading: true });
+    for (const [x, z, s, near] of spots) {
+      // Low rocks beside the board so they never block the Chase view; tall crags out on the horizon.
+      const h = near ? .8 + s * 2.2 : 4 + s * 6, r = near ? .7 + s * 1.4 : 1.4 + s * 1.6;
+      const geo = new THREE.CylinderGeometry(r * (.25 + rand() * .3), r, h, 6 + Math.floor(rand() * 3), 3);
+      const a = geo.attributes.position;
+      for (let i = 0; i < a.count; i++) {
+        const j = 1 + (rand() - .5) * .35;
+        a.setXYZ(i, a.getX(i) * j, a.getY(i) + (rand() - .5) * .3, a.getZ(i) * j);
+      }
+      geo.computeVertexNormals();
+      const crag = new THREE.Mesh(geo, rockMat);
+      crag.position.set(x, -BASE_DROP + h / 2 - .4, z); crag.rotation.set((rand() - .5) * .25, rand() * 6, (rand() - .5) * .25);
+      world.add(crag);
     }
   }
 
@@ -344,6 +416,7 @@ function buildMaze() {
   wallMesh.castShadow = wallMesh.receiveShadow = true;
   edgeMat = new THREE.MeshStandardMaterial({ color: trimColor(th), emissive: trimColor(th), emissiveIntensity: .45, roughness: .4, metalness: .35 });
   maze.add(wallMesh, new THREE.Mesh(trim.geometry(), edgeMat));
+  renderer.shadowMap.needsUpdate = true;
 
   // Ghost-house door
   doorMat = new THREE.MeshBasicMaterial({ color: th.accent, transparent: true, opacity: .85 });
@@ -484,6 +557,7 @@ export function render(dt) {
   const trimNow = armed ? th.accent : trimColor(th);
   edgeMat.color.set(trimNow); edgeMat.emissive.set(trimNow);
   updateMotes(dt);
+  if (lavaMat) lavaMat.uniforms.time.value = clock;
 
   // Burgers: camera-facing instances.
   let n = 0;
@@ -532,10 +606,15 @@ export function render(dt) {
   const v = dirs[P.dir], yaw = yawFor(P.dir);
   gun.visible = armed;
   if (armed) { gun.position.set(px + v.x * .4, .55, pz + v.y * .4); gun.rotation.y = yaw; }
-  flash.visible = armed && G.flashTimer > 0;
+  // The muzzle light fades out between shots instead of switching hard on and off, which strobed the whole scene.
+  const firing = armed && G.flashTimer > 0;
+  if (firing && !wasFiring) { muzzle = 1; flash.scale.setScalar(.85 + Math.random() * .3); }
+  wasFiring = firing;
+  muzzle *= Math.exp(-dt * 14);
+  flash.visible = firing;
   if (flash.visible) { flash.position.set(px + v.x * 1.07, .55, pz + v.y * 1.07); flash.rotation.y = yaw; }
   flashLight.position.set(px + v.x * 1.1, .8, pz + v.y * 1.1);
-  flashLight.intensity = flash.visible ? 14 : 0;
+  flashLight.intensity = armed ? 9 * muzzle : 0;
 
   // Ghosts
   G.ghosts.forEach((g, i) => {

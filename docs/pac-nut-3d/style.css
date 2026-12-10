@@ -40,13 +40,13 @@ output { font: bold 22px monospace; letter-spacing: 3px; color: #fff1c4; text-sh
 .pickers { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pickers label { display: flex; align-items: center; gap: 6px; font: bold 11px monospace; letter-spacing: 2px; color: #e8c58a; }
 .pickers select { background: #160f0a; color: #ffe3a8; border: 1px solid #88633c; border-radius: 8px; padding: 4px 8px; font: bold 12px monospace; cursor: pointer; }
-.controls { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 1px solid #8d5a2e88; border-radius: 30px; background: #120c08b3; backdrop-filter: blur(4px); }
+.controls { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 1px solid #8d5a2e88; border-radius: 30px; background: #120c08e0; }
 .preview-notice { margin: 0; justify-self: end; max-width: 260px; text-align: right; font: 10px/1.35 system-ui, sans-serif; color: #c7a67999; }
 
 .ghost-guide { position: relative; font-size: 12px; }
 .ghost-guide summary { cursor: pointer; list-style: none; padding: 4px 10px; border: 1px solid #88633c; border-radius: 8px; background: #160f0a; color: var(--gold); letter-spacing: 2px; font-weight: bold; }
 .ghost-guide summary::-webkit-details-marker { display: none; }
-.ghost-guide > div { position: absolute; bottom: calc(100% + 8px); left: 0; width: 300px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); backdrop-filter: blur(4px); }
+.ghost-guide > div { position: absolute; bottom: calc(100% + 8px); left: 0; width: 300px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #120c08f2; }
 .ghost-guide p { margin: 6px 0; display: flex; align-items: center; gap: 8px; }
 .ghost-guide i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .ghost-guide .note { color: #a68a65; }
