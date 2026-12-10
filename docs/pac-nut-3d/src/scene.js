@@ -1,6 +1,6 @@
 // 3D presentation of the Pac Nut rules: textured maze, billboarded art, lights, effects and cameras.
-import * as THREE from '../vendor/three.module.js?v=20261210b';
-import { G, W, H, dirs, pos } from './rules.js?v=20261210b';
+import * as THREE from '../vendor/three.module.js?v=20261210c';
+import { G, W, H, TUNNEL_ROW, dirs, pos } from './rules.js?v=20261210c';
 
 const WALL_H = .95, INSET = .2;
 const wx = x => x - W / 2, wz = y => y - H / 2;
@@ -96,7 +96,7 @@ let maze, floorMat, wallMat, edgeMat, doorMat, hemi, sun;
 let burgers, powerUps = new Map(), fruit, peanut, peanutHalo, peanutShadow, peanutLight, gun, flash, flashLight;
 const ghostViews = [], bulletPool = [], splatPool = [], sparkPool = [], popups = [];
 let builtLevel = -1, shadowTex, glowTex, lavaMat, muzzle = 0, wasFiring = false;
-const walk = { x: 0, y: 0, amp: 0, phase: 0, face: '', turn: 0 };
+const walk = { x: 0, y: 0, amp: 0, phase: 0, target: '', shown: '', from: '', flip: 0 };
 
 // Dynamic resolution: if the game keeps missing ~50 fps while playing, render fewer pixels.
 // Browsers fall from 60 straight to 30 fps when a frame overruns, which feels far worse than a slightly softer image.
@@ -145,16 +145,16 @@ export function init(canvas) {
   burgers = new THREE.InstancedMesh(new THREE.PlaneGeometry(.75, .69), new THREE.MeshBasicMaterial({ map: tex.burger, alphaTest: .5 }), W * H);
   burgers.frustumCulled = false;
   scene.add(burgers);
-  fruit = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.fruit0, alphaTest: .4 }));
+  fruit = new THREE.Sprite(pullDepth(new THREE.SpriteMaterial({ map: tex.fruit0, alphaTest: .4 })));
   fruit.scale.set(.97, .97, 1);
   scene.add(fruit);
 
   // Player
-  peanut = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex['peanut-down-0'], alphaTest: .35 }));
+  peanut = new THREE.Sprite(pullDepth(new THREE.SpriteMaterial({ map: tex['peanut-down-0'], alphaTest: .35 })));
   peanut.scale.set(1.05, 1.4, 1);
   peanutShadow = blob(.9);
   // A soft warm halo behind him and a tight light pool on the floor, like the ghosts' coloured glow.
-  peanutHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffb257', transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false }));
+  peanutHalo = new THREE.Sprite(pullDepth(new THREE.SpriteMaterial({ map: glowTex, color: '#ffb257', transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false })));
   peanutHalo.scale.set(2, 2.5, 1);
   scene.add(peanutHalo);
   peanutLight = new THREE.PointLight('#ffc27a', 3.4, 3.8, 1.6);
@@ -165,7 +165,7 @@ export function init(canvas) {
 
   // Ghosts
   for (let id = 0; id < 5; id++) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ alphaTest: .4 }));
+    const s = new THREE.Sprite(pullDepth(new THREE.SpriteMaterial({ alphaTest: .4 })));
     const light = new THREE.PointLight('#ffffff', 2.2, 3.5, 1.6);
     const shadow = blob(.85);
     scene.add(s, light);
@@ -183,6 +183,20 @@ export function init(canvas) {
     s.scale.set(.24, .24, 1); s.visible = false; s.userData = { life: 0, v: new THREE.Vector3() };
     scene.add(s); sparkPool.push(s);
   }
+}
+
+// Character sprites always face the camera, so from the steep overhead cameras their tops lean back into the
+// wall behind them and get cut off. Their depth is pulled toward the camera (size unchanged) so walls only
+// hide them when genuinely in front.
+function pullDepth(mat, amount = 1.25) {
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>',
+      `{ float L = length(mvPosition.xyz); vec4 pulled = projectionMatrix * vec4(mvPosition.xyz * max(1.0 - ${amount.toFixed(2)} / L, .05), 1.0);
+         gl_Position.z = pulled.z / pulled.w * gl_Position.w; }
+#include <logdepthbuf_vertex>`);
+  };
+  mat.customProgramCacheKey = () => 'pull' + amount;
+  return mat;
 }
 
 function blob(size) {
@@ -382,6 +396,30 @@ function themedTexture(name, repeat) {
 }
 const isWall = (x, y) => { const c = G.map[y]?.[x]; return c === undefined ? !(y === 14) : c === '#'; };
 
+let portals = [], portalPulse = 0;
+function portalMaterial(color) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { time: { value: 0 }, pulse: { value: 0 }, color: { value: new THREE.Color(color) } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float time; uniform float pulse; uniform vec3 color; varying vec2 vUv;
+void main() {
+  vec2 c = vUv * 2.0 - 1.0; c.y *= .98;
+  float r = length(c), a = atan(c.y, c.x);
+  float swirl = sin(a * 3.0 - r * 10.0 + time * 5.0) * .5 + .5;
+  float body = 1.0 - smoothstep(.62, 1.0, r);
+  float rim = smoothstep(.72, .9, r) * (1.0 - smoothstep(.9, 1.0, r));
+  float core = 1.0 - smoothstep(0.0, .5, r);
+  vec3 col = color * (body * (.25 + .7 * swirl) + rim * 1.6 + core * .5) + vec3(1.0) * (core * .25 + pulse * body * .9);
+  float alpha = clamp(body * (.55 + .35 * swirl) + rim, 0.0, 1.0);
+  gl_FragColor = vec4(col * alpha, alpha);
+#include <colorspace_fragment>
+}`,
+  });
+}
+// 1 inside the board, falling to 0 at the tunnel edge where characters step into a portal.
+const portalFade = x => Math.min(1, Math.max(0, (W / 2 - Math.abs(x)) / .55));
+
 function buildMaze() {
   if (maze) { scene.remove(maze); maze.traverse(o => { o.geometry?.dispose(); }); }
   maze = new THREE.Group();
@@ -421,7 +459,6 @@ function buildMaze() {
   wallMesh.castShadow = wallMesh.receiveShadow = true;
   edgeMat = new THREE.MeshStandardMaterial({ color: trimColor(th), emissive: trimColor(th), emissiveIntensity: .45, roughness: .4, metalness: .35 });
   maze.add(wallMesh, new THREE.Mesh(trim.geometry(), edgeMat));
-  renderer.shadowMap.needsUpdate = true;
 
   // Ghost-house door
   doorMat = new THREE.MeshBasicMaterial({ color: th.accent, transparent: true, opacity: .85 });
@@ -429,13 +466,28 @@ function buildMaze() {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (G.map[y][x] === '=') door.box(wx(x), wx(x + 1), 0, .5, wz(y) + .44, wz(y) + .56, 1, true);
   maze.add(new THREE.Mesh(door.geometry(), doorMat));
 
-  // Tunnel mouths fade into the dark.
+  // Tunnel portals: an arch at each end of the side tunnel with a swirling gate that characters step into
+  // on one side and out of on the other.
+  portals = [];
+  const tunZ = wz(TUNNEL_ROW) + .5, arch = new Builder(), archTrim = new Builder();
   for (const side of [-1, 1]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(.72, 1), new THREE.MeshBasicMaterial({ color: '#0a0705', transparent: true, opacity: .92, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2; m.position.set(side * (W / 2 + .36), .004, wz(14) + .5);
-    maze.add(m);
+    const x0 = side < 0 ? -W / 2 - .45 : W / 2 - .05, x1 = side < 0 ? -W / 2 + .05 : W / 2 + .45;
+    arch.box(x0, x1, 0, 1.25, tunZ - .92, tunZ - .64, 1 / 2);
+    arch.box(x0, x1, 0, 1.25, tunZ + .64, tunZ + .92, 1 / 2);
+    arch.box(x0, x1, 1.02, 1.25, tunZ - .64, tunZ + .64, 1 / 2);
+    archTrim.box(x0 - .01, x1 + .01, 1.25, 1.3, tunZ - .94, tunZ + .94);
+    const gate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.02), portalMaterial(th.accent));
+    gate.rotation.y = side * -Math.PI / 2; gate.position.set(side * (W / 2 + .02), .51, tunZ);
+    const glow = new THREE.PointLight(th.accent, 2.4, 3.2, 1.6);
+    glow.position.set(side * (W / 2 - .45), .6, tunZ);
+    maze.add(gate, glow);
+    portals.push({ gate, glow });
   }
+  const archMesh = new THREE.Mesh(arch.geometry(), wallMat);
+  archMesh.castShadow = archMesh.receiveShadow = true;
+  maze.add(archMesh, new THREE.Mesh(archTrim.geometry(), edgeMat));
   scene.add(maze);
+  renderer.shadowMap.needsUpdate = true;
   buildWorld(th);
 
   hemi.color.set('#ffe6c4').lerp(new THREE.Color(th.glow), classic ? 0 : .35);
@@ -513,7 +565,7 @@ export function relative(d) {
 }
 
 function updateCamera(dt, px, pz) {
-  if (lastPX !== null && Math.abs(px - lastPX) > W / 2) { const jump = px - lastPX; camera.position.x += jump; look.x += jump; }
+  if (lastPX !== null && Math.abs(px - lastPX) > W / 2) { portalPulse = 1; if (camMode === 'chase') { const jump = px - lastPX; camera.position.x += jump; look.x += jump; } }
   lastPX = px;
   const aspect = camera.aspect;
   if (camMode === 'arcade') {
@@ -563,6 +615,12 @@ export function render(dt) {
   edgeMat.color.set(trimNow); edgeMat.emissive.set(trimNow);
   updateMotes(dt);
   if (lavaMat) lavaMat.uniforms.time.value = clock;
+  portalPulse *= Math.exp(-dt * 5);
+  for (const p of portals) {
+    p.gate.material.uniforms.time.value = clock;
+    p.gate.material.uniforms.pulse.value = portalPulse;
+    p.glow.intensity = 2.4 + portalPulse * 5 + Math.sin(clock * 3) * .4;
+  }
 
   // Burgers: camera-facing instances.
   let n = 0;
@@ -602,9 +660,16 @@ export function render(dt) {
   walk.amp += ((walking ? 1 : 0) - walk.amp) * (1 - Math.exp(-dt * (walking ? 14 : 8)));
   walk.phase += moved * Math.PI * .72;
   const face = dying ? 'down' : facing(P.dir);
-  if (face !== walk.face) { if (walk.face && !dying) walk.turn = 1; walk.face = face; }
-  walk.turn *= Math.exp(-dt * 16);
-  peanut.material.map = tex['peanut-' + face + '-0'];
+  // Turning: a quick card flip, swapping to the new facing art at the thinnest point.
+  if (face !== walk.target) {
+    if (walk.target && !dying) { walk.from = walk.flip > .5 ? walk.from : walk.shown || face; walk.flip = 1; }
+    walk.target = face;
+  }
+  walk.flip = dying ? 0 : Math.max(0, walk.flip - dt / .17);
+  walk.shown = walk.flip > .5 ? walk.from : walk.target;
+  const flipScale = walk.flip > 0 ? Math.max(.1, Math.abs(walk.flip * 2 - 1)) : 1;
+  const fade = portalFade(px);
+  peanut.material.map = tex['peanut-' + walk.shown + '-0'];
   if (dying) {
     peanut.center.set(.5, .5);
     peanut.scale.set(1.05, 1.4, 1);
@@ -613,16 +678,17 @@ export function render(dt) {
   } else {
     const a = walk.amp, hop = Math.abs(Math.sin(walk.phase)), c = Math.cos(walk.phase * 2);
     const breathe = Math.sin(clock * 3) * .015 * (1 - a);
-    const sy = 1 - .055 * a * c + breathe, sx = (1 + .045 * a * c - breathe * .6) * (1 - .3 * walk.turn);
+    const sy = 1 - .055 * a * c + breathe, sx = (1 + .045 * a * c - breathe * .6) * flipScale * (.6 + .4 * fade);
     peanut.center.set(.5, 0);
-    peanut.scale.set(1.05 * sx, 1.4 * sy, 1);
+    peanut.scale.set(1.05 * sx, 1.4 * sy * (.75 + .25 * fade), 1);
     peanut.position.set(px, hop * .085 * a, pz);
     peanut.material.rotation = Math.sin(walk.phase) * .085 * a;
     peanutShadow.scale.setScalar(1 - hop * .18 * a);
   }
-  peanut.material.opacity = dying ? Math.max(0, G.deathTimer / 1.4) : 1;
+  peanut.material.opacity = dying ? Math.max(0, G.deathTimer / 1.4) : fade;
   peanut.material.color.setScalar(starting ? 1.25 + Math.sin(clock * 6) * .08 : 1);
-  peanut.visible = G.mode !== 'over' || G.deathTimer > 0;
+  peanut.visible = (G.mode !== 'over' || G.deathTimer > 0) && (dying || fade > .02);
+  peanutShadow.visible = peanut.visible;
   peanutShadow.position.set(px, .015, pz + .05);
   peanutLight.position.set(px, .9, pz);
   peanutLight.intensity = starting ? 4.5 + Math.sin(clock * 6) : armed ? 4.2 : 3.4;
@@ -635,7 +701,7 @@ export function render(dt) {
 
   // Held AK and muzzle flash
   const v = dirs[P.dir], yaw = yawFor(P.dir);
-  gun.visible = armed;
+  gun.visible = armed && fade > .5;
   if (armed) { gun.position.set(px + v.x * .4, .55, pz + v.y * .4); gun.rotation.y = yaw; }
   // The muzzle light fades out between shots instead of switching hard on and off, which strobed the whole scene.
   const firing = armed && G.flashTimer > 0;
@@ -655,9 +721,13 @@ export function render(dt) {
     else if (g.frightened) { mat.map = G.power < 1.5 && Math.floor(G.clock * 10) % 2 ? tex.whiteGhost : tex.ghost4; view.s.scale.set(1, 1.07, 1); }
     else { mat.map = tex['character-ghost' + { 0: 0, 2: 1, 1: 2, 3: 3, 4: 4 }[g.id]]; view.s.scale.set(g.id === 0 ? 1.2 : 1.07, 1.13, 1); }
     const hover = Math.sin(clock * 4 + i * 1.3) * .06;
+    const gf = portalFade(gx);
+    view.s.scale.multiplyScalar(.6 + .4 * gf);
+    mat.opacity = gf;
+    view.s.visible = gf > .02;
     view.s.position.set(gx, (eyes ? .5 : .66) + hover, gz);
     view.shadow.position.set(gx, .015, gz + .05);
-    view.shadow.visible = !eyes;
+    view.shadow.visible = !eyes && view.s.visible;
     view.light.position.set(gx, .9, gz);
     view.light.color.set(g.frightened ? '#4a6bff' : g.color);
     view.light.intensity = eyes ? 0 : 2.2;

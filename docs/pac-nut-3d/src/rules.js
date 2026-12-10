@@ -1,7 +1,7 @@
 // Pac Nut rules, ported 1:1 from the 2D engine (pac-nut-arcade-github/pac-nut/engine.js).
 // Positions are in tile units: pos() returns tile centres (x + .5, y + .5). No DOM or drawing here;
 // the page and the 3D scene listen through on(event, fn).
-import { MAZES } from './mazes.js?v=20261210b';
+import { MAZES } from './mazes.js?v=20261210c';
 
 export const W = 28, H = 31, TUNNEL_ROW = 14;
 export const MAP_THEMES = [
@@ -135,7 +135,11 @@ function speed(a) {
 
 export function pos(a) {
   const v = dirs[a.dir], p = a.progress, k = a.offsetRemaining / .25;
-  return { x: (p ? a.px + v.x * p : a.x) + a.offsetX * k + .5, y: (p ? a.py + v.y * p : a.y) + a.offsetY * k + .5 };
+  // Through the side tunnel the step from tile 0 to 27 (or back) leaves by one edge at the halfway point
+  // and enters by the other, so the crossing is continuous instead of jumping a whole tile inside.
+  const wrapping = p && Math.abs(a.x - a.px) > 1;
+  const x = !p ? a.x : wrapping && p >= .5 ? a.x - v.x * (1 - p) : a.px + v.x * p;
+  return { x: x + a.offsetX * k + .5, y: (p ? a.py + v.y * p : a.y) + a.offsetY * k + .5 };
 }
 function playerTile() { const p = pos(G.player); return { x: wrap(Math.floor(p.x)), y: Math.floor(p.y) }; }
 
@@ -233,12 +237,14 @@ function move(a, dt) {
       if (a === G.player) { if (canGo(a, a.next)) a.dir = a.next; } else a.dir = chooseGhost(a);
       if (!canGo(a, a.dir)) break;
       const v = dirs[a.dir];
-      a.px = a.x; a.py = a.y; a.x = wrap(a.x + v.x); a.y += v.y; a.progress = 1e-10;
+      a.px = a.x; a.py = a.y; a.x = wrap(a.x + v.x); a.y += v.y; a.progress = 1e-10; a.ate = false;
     }
     const turn = a === G.player && a.next !== a.dir && a.next !== reverse[a.dir] && canGo(a, a.next) && a.progress < .7500001 && !a.offsetX && !a.offsetY;
     const end = turn ? .75 : 1;
     const step = Math.min(remaining, Math.max(0, end - a.progress));
     a.progress += step; remaining -= step;
+    // Eat on entering the burger's tile, as the arcade does, not when reaching its centre.
+    if (a === G.player && !a.ate && a.progress >= .4) { a.ate = true; collect(); }
     a.offsetRemaining = Math.max(0, a.offsetRemaining - step);
     if (a.progress + 1e-8 >= end) {
       if (turn) {

@@ -1,6 +1,6 @@
-import { G, on, start, pause, toReady, setDirection, fire, update, makeLevel } from './rules.js?v=20261210b';
-import * as view from './scene.js?v=20261210b';
-import * as sfx from './audio.js?v=20261210b';
+import { G, on, start, pause, toReady, setDirection, fire, update, makeLevel } from './rules.js?v=20261210c';
+import * as view from './scene.js?v=20261210c';
+import * as sfx from './audio.js?v=20261210c';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game'), overlay = $('#overlay');
