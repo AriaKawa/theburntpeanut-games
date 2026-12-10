@@ -1,6 +1,6 @@
 // 3D presentation of the Pac Nut rules: textured maze, billboarded art, lights, effects and cameras.
-import * as THREE from '../vendor/three.module.js?v=20261209c';
-import { G, W, H, dirs, pos } from './rules.js?v=20261209c';
+import * as THREE from '../vendor/three.module.js?v=20261210a';
+import { G, W, H, dirs, pos } from './rules.js?v=20261210a';
 
 const WALL_H = .95, INSET = .2;
 const wx = x => x - W / 2, wz = y => y - H / 2;
@@ -96,6 +96,7 @@ let maze, floorMat, wallMat, edgeMat, doorMat, hemi, sun;
 let burgers, powerUps = new Map(), fruit, peanut, peanutShadow, peanutLight, gun, flash, flashLight;
 const ghostViews = [], bulletPool = [], splatPool = [], sparkPool = [], popups = [];
 let builtLevel = -1, shadowTex, glowTex, lavaMat, muzzle = 0, wasFiring = false;
+const walk = { x: 0, y: 0, amp: 0, phase: 0, face: '', turn: 0 };
 
 // Dynamic resolution: if the game keeps missing ~50 fps while playing, render fewer pixels.
 // Browsers fall from 60 straight to 30 fps when a frame overruns, which feels far worse than a slightly softer image.
@@ -586,14 +587,35 @@ export function render(dt) {
   }
 
   // Peanut
-  const moving = G.mode === 'playing' && G.readyTimer <= 0 && G.freeze <= 0 && P.progress > 0;
-  const frame = moving ? Math.floor(G.roundTime * 9) % 2 : 0;
+  // Walk: a continuous waddle driven by distance travelled (hop, squash and stretch, side-to-side lean),
+  // instead of flipping between the standing and squashed frames on a timer.
   const starting = G.readyTimer > 0 || G.mode === 'ready';
   const dying = G.mode === 'dying';
-  peanut.material.map = tex['peanut-' + (dying ? 'down' : facing(P.dir)) + '-' + (dying ? 0 : frame)];
-  const bob = moving && frame ? .05 : 0;
-  peanut.position.set(px, .7 + bob, pz);
-  peanut.material.rotation = dying ? (1.4 - G.deathTimer) * 8 : 0;
+  let moved = Math.hypot(pp.x - walk.x, pp.y - walk.y);
+  if (moved > 2) moved = 0; // tunnel wrap
+  walk.x = pp.x; walk.y = pp.y;
+  const walking = G.mode === 'playing' && dt > 0 && moved / dt > .5;
+  walk.amp += ((walking ? 1 : 0) - walk.amp) * (1 - Math.exp(-dt * (walking ? 14 : 8)));
+  walk.phase += moved * Math.PI * .72;
+  const face = dying ? 'down' : facing(P.dir);
+  if (face !== walk.face) { if (walk.face && !dying) walk.turn = 1; walk.face = face; }
+  walk.turn *= Math.exp(-dt * 16);
+  peanut.material.map = tex['peanut-' + face + '-0'];
+  if (dying) {
+    peanut.center.set(.5, .5);
+    peanut.scale.set(1.05, 1.4, 1);
+    peanut.position.set(px, .7, pz);
+    peanut.material.rotation = (1.4 - G.deathTimer) * 8;
+  } else {
+    const a = walk.amp, hop = Math.abs(Math.sin(walk.phase)), c = Math.cos(walk.phase * 2);
+    const breathe = Math.sin(clock * 3) * .015 * (1 - a);
+    const sy = 1 - .055 * a * c + breathe, sx = (1 + .045 * a * c - breathe * .6) * (1 - .3 * walk.turn);
+    peanut.center.set(.5, 0);
+    peanut.scale.set(1.05 * sx, 1.4 * sy, 1);
+    peanut.position.set(px, hop * .085 * a, pz);
+    peanut.material.rotation = Math.sin(walk.phase) * .085 * a;
+    peanutShadow.scale.setScalar(1 - hop * .18 * a);
+  }
   peanut.material.opacity = dying ? Math.max(0, G.deathTimer / 1.4) : 1;
   peanut.material.color.setScalar(starting ? 1.25 + Math.sin(clock * 6) * .08 : 1);
   peanut.visible = G.mode !== 'over' || G.deathTimer > 0;
