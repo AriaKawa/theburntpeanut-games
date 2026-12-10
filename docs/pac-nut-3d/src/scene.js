@@ -1,6 +1,6 @@
 // 3D presentation of the Pac Nut rules: textured maze, billboarded art, lights, effects and cameras.
-import * as THREE from '../vendor/three.module.js?v=20261210c';
-import { G, W, H, TUNNEL_ROW, dirs, pos } from './rules.js?v=20261210c';
+import * as THREE from '../vendor/three.module.js?v=20261210d';
+import { G, W, H, TUNNEL_ROW, dirs, pos } from './rules.js?v=20261210d';
 
 const WALL_H = .95, INSET = .2;
 const wx = x => x - W / 2, wz = y => y - H / 2;
@@ -89,6 +89,9 @@ function crossed(map, w, h, opts = {}) {
   group.material = mat;
   return group;
 }
+const GUN_SIDE = .36, gunY = sideOn => sideOn ? 1.04 : .88; // side-on: raised to the chest, as if aiming
+// True when a direction runs across the screen (seen side-on); camFwd must hold the camera's direction.
+const sideOn = v => { const fl = Math.hypot(camFwd.x, camFwd.z) || 1; return Math.abs(v.x * -camFwd.z / fl + v.y * camFwd.x / fl) > .7; };
 const yawFor = d => { const v = dirs[d]; return Math.atan2(-v.y, v.x); };
 
 // ---------- scene state ----------
@@ -160,6 +163,8 @@ export function init(canvas) {
   peanutLight = new THREE.PointLight('#ffc27a', 3.4, 3.8, 1.6);
   gun = crossed(tex.ak, 1.2, .35, { transparent: false, alphaTest: .4, depthWrite: true });
   flash = crossed(tex.flash, .9, .67, { blending: THREE.AdditiveBlending });
+  // Same depth pull as the peanut, so the gun shows on his near side and tucks behind him on the far side.
+  pullDepth(gun.material); pullDepth(flash.material);
   flashLight = new THREE.PointLight('#ffb347', 0, 6, 1.5);
   scene.add(peanut, peanutLight, gun, flash, flashLight);
 
@@ -702,15 +707,21 @@ export function render(dt) {
   // Held AK and muzzle flash
   const v = dirs[P.dir], yaw = yawFor(P.dir);
   gun.visible = armed && fade > .5;
-  if (armed) { gun.position.set(px + v.x * .4, .55, pz + v.y * .4); gun.rotation.y = yaw; }
+  // Held at chest height pointing where he faces: seen side-on it sticks out in front of him; walking toward or
+  // away from the camera it is carried at his right side (right of facing (x, z) is (-z, x)).
+  camera.getWorldDirection(camFwd);
+  const across = sideOn(v);
+  const side = across ? 0 : GUN_SIDE, fwd = across ? .36 : .16;
+  const sx = -v.y * side + v.x * fwd, sz = v.x * side + v.y * fwd, gy = gunY(across) + (peanut.position.y || 0);
+  if (armed) { gun.position.set(px + sx, gy, pz + sz); gun.rotation.y = yaw; }
   // The muzzle light fades out between shots instead of switching hard on and off, which strobed the whole scene.
   const firing = armed && G.flashTimer > 0;
   if (firing && !wasFiring) { muzzle = 1; flash.scale.setScalar(.85 + Math.random() * .3); }
   wasFiring = firing;
   muzzle *= Math.exp(-dt * 14);
   flash.visible = firing;
-  if (flash.visible) { flash.position.set(px + v.x * 1.07, .55, pz + v.y * 1.07); flash.rotation.y = yaw; }
-  flashLight.position.set(px + v.x * 1.1, .8, pz + v.y * 1.1);
+  if (flash.visible) { flash.position.set(px + sx + v.x * .8, gy, pz + sz + v.y * .8); flash.rotation.y = yaw; }
+  flashLight.position.set(px + sx + v.x * .85, gy + .2, pz + sz + v.y * .85);
   flashLight.intensity = armed ? 9 * muzzle : 0;
 
   // Ghosts
@@ -737,7 +748,7 @@ export function render(dt) {
   bulletPool.forEach((b, i) => {
     const bl = G.bullets[i];
     b.visible = !!bl;
-    if (bl) { b.position.set(wx(bl.x), .55, wz(bl.y)); b.rotation.y = yawFor(bl.dir); }
+    if (bl) { const d = dirs[bl.dir], on = sideOn(d), o = on ? 0 : GUN_SIDE; b.position.set(wx(bl.x) - d.y * o, gunY(on), wz(bl.y) + d.x * o); b.rotation.y = yawFor(bl.dir); }
   });
 
   // Splats, sparks, popups
