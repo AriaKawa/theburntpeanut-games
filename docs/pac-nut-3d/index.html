@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="theme-color" content="#100b08">
+<title>PAC NUT 3D</title>
+<link rel="icon" href="assets/peanut-down-0.webp">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<button id="fullscreen" class="fullscreen-button" aria-label="Enter fullscreen game" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>
+<main>
+  <nav class="game-navigation" aria-label="Game navigation">
+    <a id="game-back" class="game-back" href="../" aria-label="Back to games"><span aria-hidden="true">◀</span> BACK</a>
+    <aside class="preview-notice">Unofficial fan-made preview · Not affiliated with or endorsed by TheBurntPeanut.</aside>
+  </nav>
+  <h1><img src="assets/title.webp" alt="PAC NUT"><span class="badge">3D</span></h1>
+  <section class="cabinet" aria-label="Pac Nut 3D game">
+    <div class="pickers">
+      <label>MAP <select id="map-select">
+        <option value="classic">Original</option><option value="neighborhood">Neighborhood</option>
+        <option value="scifi">Sci-fi</option><option value="fantasy">Fantasy</option>
+      </select></label>
+      <label>CAMERA <select id="camera-select">
+        <option value="follow">Follow</option><option value="arcade">Arcade</option><option value="chase">Chase</option>
+      </select></label>
+    </div>
+    <div class="hud">
+      <div class="score-block"><span class="score-label">SCORE</span><output id="score">000000</output></div>
+      <div id="lives" aria-label="Lives"></div>
+      <div class="score-block right"><span class="score-label">HIGH SCORE</span><output id="best">000000</output></div>
+    </div>
+    <div class="screen">
+      <canvas id="game" tabindex="0" aria-label="Arrow keys, WASD, or swipe to move. The AK-47 fires automatically while armed. P pauses, C changes camera."></canvas>
+      <div id="ready-banner" hidden>READY!</div>
+      <div id="overlay">
+        <img class="hero" src="assets/p1.webp" alt="Helmet-wearing peanut">
+        <div id="death-score" hidden aria-live="polite"></div>
+        <section id="scoreboard" hidden aria-label="High scores">
+          <h2>HIGH SCORES</h2>
+          <p class="board-caption" id="board-caption">THIS DEVICE · TOP 10</p>
+          <form id="initials-form" hidden>
+            <label for="initials">YOUR INITIALS</label>
+            <div class="initials-row"><input id="initials" maxlength="3" pattern="[A-Za-z]{3}" autocomplete="off" spellcheck="false" aria-label="Three letters" required><button type="submit">SAVE SCORE</button></div>
+            <p id="save-status" aria-live="polite"></p>
+          </form>
+          <div class="scores-scroll"><table><thead><tr><th>#</th><th>NAME</th><th>LVL</th><th>SCORE</th></tr></thead><tbody id="score-rows"></tbody></table></div>
+        </section>
+        <button id="start" class="icon play" aria-label="Let's Ride"></button>
+        <p class="hint">Arrows / WASD to move · C camera · P pause</p>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="music" class="icon sound" type="button" aria-label="Mute sound" aria-pressed="true" title="Sound"></button>
+      <div id="progress" role="progressbar" aria-label="Maze completion"></div>
+      <button id="fire" class="fire-button" aria-label="AK-47 pickup required" disabled><img src="assets/ak.webp" alt=""></button>
+      <button id="board-open" class="board-button" aria-label="High scores" title="High scores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm0 4H6v1a2 2 0 0 0 1 1.7zm10 0v2.7A2 2 0 0 0 18 8V7z"/></svg></button>
+      <button id="pause" class="icon pause" aria-label="Pause" disabled></button>
+      <button id="restart" class="icon restart" aria-label="Restart"></button>
+    </div>
+  </section>
+  <div class="touch" aria-label="Movement">
+    <button class="icon up" data-dir="up" aria-label="Up"></button>
+    <div><button class="icon left" data-dir="left" aria-label="Left"></button><button class="icon down" data-dir="down" aria-label="Down"></button><button class="icon right" data-dir="right" aria-label="Right"></button></div>
+  </div>
+  <details class="ghost-guide"><summary>Ghost guide</summary><div>
+    <p><i style="background:#ff4040"></i>Hutch: follows your current tile</p>
+    <p><i style="background:#ff80c0"></i>Gingy: aims four tiles ahead</p>
+    <p><i style="background:#43dcff"></i>Ninja: flanks with Hutch</p>
+    <p><i style="background:#ff962f"></i>Cloakzy: sweeps the left half</p>
+    <p><i style="background:#b58aff"></i>T-Pain: sweeps the right half</p>
+    <p class="note">Grab an AK to turn the tables: it fires down the corridor on its own and ghosts flee the line of fire.</p>
+  </div></details>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
