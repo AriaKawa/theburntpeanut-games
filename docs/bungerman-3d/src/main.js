@@ -1,0 +1,274 @@
+// Bungerman 3D: the 2D game's rules engine (engine.js, unchanged) driving a three.js arena.
+import { Game, CAST } from './engine.js?v=20261210a';
+import * as view from './scene.js?v=20261210a';
+import { ArcadeAudio } from './audio.js?v=20261210a';
+import { ArcadeMusic } from './music.js?v=20261210a';
+import { CHARACTER_ATLASES } from '../assets/character-atlases.js?v=20261210a';
+
+const $ = s => document.querySelector(s);
+const canvas = $('#game');
+const store = {
+  get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { } },
+};
+
+let selected = store.get('bungerman3d-character', 'peanut'), selectedMap = store.get('bungerman3d-map', 'garden');
+if (!CAST[selected]) selected = 'peanut';
+if (!['garden', 'foundry', 'neon'].includes(selectedMap)) selectedMap = 'garden';
+let game = new Game(selected, 9187, selectedMap);
+let screen = 'menu'; // menu | playing | paused | state
+let pendingState = null, stateDelay = 0, hurt = 0, toastTimer = 0;
+let best = Number(store.get('bungerman3d-best', 0)) || 0;
+
+// ---------- audio ----------
+const audio = new ArcadeAudio(), music = new ArcadeMusic();
+let sound = store.get('bungerman3d-sound', 'on') !== 'off', musicOn = store.get('bungerman3d-music', 'on') !== 'off';
+audio.setEnabled(sound); music.setEnabled(musicOn);
+const sfx = kind => audio.play(kind);
+function unlockAudio() { audio.unlock(true); music.attach(audio.context); }
+for (const t of ['pointerdown', 'keydown']) document.addEventListener(t, unlockAudio, { capture: true });
+document.addEventListener('visibilitychange', () => music.setHidden(document.hidden));
+function syncAudioButtons() {
+  $('#sound').setAttribute('aria-pressed', sound); $('#sound').setAttribute('aria-label', sound ? 'Mute sound effects' : 'Unmute sound effects');
+  $('#music').setAttribute('aria-pressed', musicOn); $('#music').setAttribute('aria-label', musicOn ? 'Mute music' : 'Unmute music');
+}
+$('#sound').onclick = () => { sound = !sound; audio.setEnabled(sound); store.set('bungerman3d-sound', sound ? 'on' : 'off'); syncAudioButtons(); if (sound) sfx('click'); };
+$('#music').onclick = () => { musicOn = !musicOn; music.setEnabled(musicOn); store.set('bungerman3d-music', musicOn ? 'on' : 'off'); syncAudioButtons(); };
+syncAudioButtons();
+
+// ---------- menu ----------
+const portraitImages = {};
+function drawPortraits() {
+  for (const b of document.querySelectorAll('.character')) {
+    const id = b.dataset.character, A = CHARACTER_ATLASES[id];
+    const img = portraitImages[id] ??= Object.assign(new Image(), { src: 'assets/' + A.file });
+    if (!img.complete || !img.naturalWidth) { img.addEventListener('load', drawPortraits, { once: true }); continue; }
+    const c = b.querySelector('canvas'), k = c.getContext('2d'), f = A.frames[48];
+    const s = Math.min((c.height - 8) / f.h, (c.width - 8) / f.w);
+    k.clearRect(0, 0, c.width, c.height);
+    k.imageSmoothingQuality = 'high';
+    k.drawImage(img, f.sx, f.sy, f.w, f.h, (c.width - f.w * s) / 2, c.height - 4 - f.h * s, f.w * s, f.h * s);
+  }
+}
+function selectCharacter(id) {
+  selected = id; store.set('bungerman3d-character', id);
+  for (const b of document.querySelectorAll('.character')) { const on = b.dataset.character === id; b.classList.toggle('selected', on); b.setAttribute('aria-pressed', on); }
+  preview();
+}
+function selectMap(id) {
+  selectedMap = id; store.set('bungerman3d-map', id);
+  for (const b of document.querySelectorAll('.map')) { const on = b.dataset.map === id; b.classList.toggle('selected', on); b.setAttribute('aria-pressed', on); }
+  preview();
+}
+// The title screen shows the chosen arena with the cast standing at their spawns.
+function preview() { game = new Game(selected, 9187, selectedMap); view.setGame(game); }
+document.querySelectorAll('.character').forEach(b => b.onclick = () => { sfx('select'); selectCharacter(b.dataset.character); });
+document.querySelectorAll('.map').forEach(b => b.onclick = () => { sfx('map'); selectMap(b.dataset.map); });
+
+function showMenu() {
+  screen = 'menu'; pendingState = null;
+  document.body.classList.add('menu-up');
+  $('#menu').hidden = false; $('#state').hidden = true;
+  preview();
+  $('#play').focus({ preventScroll: true });
+}
+function play() {
+  game = new Game(selected, Math.floor(Math.random() * 1e9), selectedMap);
+  view.setGame(game);
+  game.start();
+  begin();
+  sfx('start');
+}
+function begin() {
+  screen = 'playing'; pendingState = null; keys.length = 0;
+  document.body.classList.remove('menu-up');
+  $('#menu').hidden = true; $('#state').hidden = true;
+  canvas.focus({ preventScroll: true });
+}
+$('#play').onclick = play;
+
+// ---------- pause / round states ----------
+const STATES = {
+  paused: { art: 'paused', title: 'PAUSED', go: 'RESUME' },
+  roundWon: { art: 'roundWon', title: 'CLEAR!', go: 'NEXT ROUND' },
+  won: { art: 'won', title: 'YOU WIN!', go: 'REPLAY' },
+  lost: { art: 'lost', title: 'COOKED.', go: 'RETRY' },
+};
+let stateKind = null;
+function showState(kind) {
+  stateKind = kind; screen = kind === 'paused' ? 'paused' : 'state';
+  const s = STATES[kind];
+  $('#state-art').src = 'assets/' + s.art + '.webp';
+  $('#state-title').textContent = s.title;
+  $('#state-go').textContent = s.go;
+  const reason = { timer: 'Time ran out', wall: 'Crushed by the closing walls', blast: 'Caught in a blast' }[game.damageReason];
+  $('#state-score').textContent = kind === 'paused' ? 'ROUND ' + game.round + ' / 3' : (kind === 'lost' && reason ? reason + ' · ' : '') + 'SCORE ' + game.score.toLocaleString();
+  $('#state').hidden = false;
+  $('#state-go').focus({ preventScroll: true });
+}
+$('#state-go').onclick = () => {
+  if (stateKind === 'paused') { sfx('resume'); begin(); }
+  else if (stateKind === 'roundWon') { game.next(); view.setGame(game); sfx('start'); begin(); }
+  else play();
+};
+$('#state-menu').onclick = () => { sfx('back'); showMenu(); };
+function pause() {
+  if (screen === 'playing' && game.status === 'playing') { sfx('pause'); showState('paused'); }
+  else if (screen === 'paused') { sfx('resume'); begin(); }
+}
+$('#pause').onclick = pause;
+
+// ---------- input ----------
+const mapped = { KeyW: [0, -1], ArrowUp: [0, -1], KeyD: [1, 0], ArrowRight: [1, 0], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0] };
+const keys = []; // held direction keys, newest last
+let stickDir = null;
+function plant() { if (screen === 'playing' && game.plantBomb()) { } }
+function fire() { if (screen === 'playing' && game.fireRpg()) { } }
+document.addEventListener('keydown', e => {
+  if (e.target.closest?.('select,input')) return;
+  if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); if (!e.repeat) pause(); return; }
+  if (e.code === 'KeyC') { e.preventDefault(); cycleCamera(); return; }
+  if (e.code === 'KeyM') { $('#music').click(); return; }
+  if (e.code === 'Enter' && screen === 'menu') { e.preventDefault(); play(); return; }
+  if (screen !== 'playing') return;
+  if (mapped[e.code]) { e.preventDefault(); if (!keys.includes(e.code)) keys.push(e.code); return; }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) plant(); return; }
+  if (e.code === 'KeyE') { e.preventDefault(); if (!e.repeat) fire(); }
+});
+document.addEventListener('keyup', e => { const i = keys.indexOf(e.code); if (i >= 0) keys.splice(i, 1); });
+function heldDirection() {
+  for (let i = keys.length - 1; i >= 0; i--) if (mapped[keys[i]]) return mapped[keys[i]];
+  return stickDir;
+}
+
+// Touch: drag anywhere on the arena for a floating joystick; a quick tap plants a bomb.
+const stick = $('#stick'), pointers = new Map();
+let stickId = null;
+canvas.addEventListener('pointerdown', e => {
+  if (screen !== 'playing') return;
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: false });
+  if (stickId === null && e.pointerType !== 'mouse') {
+    stickId = e.pointerId;
+    stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.classList.add('on');
+  } else if (stickId !== null) plant(); // second finger plants while moving
+});
+canvas.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y, d = Math.hypot(dx, dy);
+  if (d > 12) p.moved = true;
+  if (e.pointerId !== stickId) return;
+  const k = Math.min(1, d / 40);
+  stick.firstElementChild.style.transform = `translate(${dx / (d || 1) * 32 * k}px, ${dy / (d || 1) * 32 * k}px)`;
+  stickDir = d < 14 ? null : Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+});
+function endPointer(e) {
+  const p = pointers.get(e.pointerId); if (!p) return;
+  pointers.delete(e.pointerId);
+  if (!p.moved && performance.now() - p.t < 350) plant();
+  if (e.pointerId === stickId) { stickId = null; stickDir = null; stick.classList.remove('on'); stick.firstElementChild.style.transform = ''; }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+$('#touch-bomb').addEventListener('pointerdown', e => { e.preventDefault(); plant(); });
+$('#touch-rpg').addEventListener('pointerdown', e => { e.preventDefault(); fire(); });
+$('#chip-rpg').onclick = () => { fire(); canvas.focus({ preventScroll: true }); };
+
+// Camera
+const camSelect = $('#camera-select');
+camSelect.value = view.cameraMode();
+camSelect.onchange = e => { view.setCameraMode(e.target.value); e.target.blur(); canvas.focus({ preventScroll: true }); };
+function cycleCamera() {
+  const next = view.CAMERAS[(view.CAMERAS.indexOf(view.cameraMode()) + 1) % view.CAMERAS.length];
+  view.setCameraMode(next); camSelect.value = next;
+  toast(next.toUpperCase() + ' CAM', .9);
+}
+
+// Back: from a match it returns to character select; from there it leaves for the games page.
+$('#game-back').addEventListener('click', e => { if (screen === 'menu') return; e.preventDefault(); showMenu(); });
+$('#fullscreen').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else document.documentElement.requestFullscreen?.().catch(() => { });
+  sfx('fullscreen');
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'playing') pause(); });
+window.addEventListener('blur', () => { keys.length = 0; stickDir = null; if (screen === 'playing') pause(); });
+
+// ---------- events from the rules ----------
+function toast(text, time = 1.4) { $('#toast').textContent = text; $('#toast').classList.add('visible'); toastTimer = time; }
+function updateBest() { if (game.score > best) { best = game.score; store.set('bungerman3d-best', String(best)); } }
+function events() {
+  for (const ev of game.events.splice(0)) {
+    view.onEvent(ev);
+    if (['crateDamage', 'crate', 'death', 'empty', 'blocked', 'drop', 'explosion', 'wallClose', 'rpgFire', 'hit'].includes(ev.type)) sfx(ev.type);
+    if (ev.type === 'overtime') { toast('WALLS CLOSING'); sfx('overtime'); }
+    if (ev.type === 'hit' && ev.player) hurt = .95;
+    if (ev.type === 'pickup' && ev.player !== false) sfx(['range', 'speed', 'rpg'].includes(ev.pickupType) ? ev.pickupType : 'pickup');
+    if (ev.type === 'empty') toast('WAIT!', .8);
+    if (ev.type === 'blocked') toast('MOVE!', .8);
+    if (['roundWon', 'won', 'lost'].includes(ev.type)) {
+      updateBest(); sfx(ev.type === 'lost' ? 'lost' : 'win');
+      pendingState = ev.type; stateDelay = 1.1; keys.length = 0;
+    }
+  }
+}
+
+// ---------- HUD ----------
+const last = {};
+const set = (k, v, fn) => { if (last[k] !== v) { last[k] = v; fn(v); } };
+function hud() {
+  const P = game.player;
+  set('score', game.score, v => $('#score').textContent = String(v).padStart(5, '0'));
+  set('best', Math.max(best, game.score), v => $('#best').textContent = String(v).padStart(5, '0'));
+  set('round', game.round, v => $('#round').textContent = v + '/3');
+  const t = Math.ceil(game.time);
+  set('time', t, v => { $('#timer').textContent = v; $('#timer').classList.toggle('low', v <= 25); });
+  const rivals = game.bots.map(b => b.character + (b.alive ? '' : '-out')).join();
+  set('rivals', rivals, () => {
+    $('#rivals').replaceChildren(...game.bots.map(b => { const i = document.createElement('i'); i.style.color = CAST[b.character].color; i.title = CAST[b.character].name; if (!b.alive) i.className = 'out'; return i; }));
+    $('#rivals').setAttribute('aria-label', game.bots.filter(b => b.alive).length + ' rivals left');
+  });
+  set('range', game.bombRange(P), v => $('#range').textContent = v);
+  set('ammo', P.rpgAmmo || 0, v => { $('#ammo').textContent = v; $('#chip-rpg').disabled = !v; $('#touch-rpg').disabled = !v; $('#chip-rpg').setAttribute('aria-label', 'Fire RPG, ' + v + ' shots'); });
+  const sp = P.speedBoost > 0 ? Math.ceil(P.speedBoost) : 0;
+  set('speed', sp, v => { $('#speed').textContent = v ? v + 's' : '–'; $('#chip-speed').classList.toggle('on', !!v); });
+  const active = game.bombs.filter(b => b.owner === P).length;
+  set('bombs', active, v => document.querySelectorAll('.bomb-dot').forEach((d, i) => d.classList.toggle('used', i >= 2 - v)));
+  set('pause', screen, s => $('#pause').disabled = !['playing', 'paused'].includes(s));
+}
+
+// ---------- loop ----------
+view.init(canvas);
+const screenEl = $('.screen');
+new ResizeObserver(() => view.resize(screenEl.clientWidth, screenEl.clientHeight)).observe(screenEl);
+view.resize(screenEl.clientWidth, screenEl.clientHeight);
+selectCharacter(selected); selectMap(selectedMap);
+drawPortraits();
+showMenu();
+
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min((now - prev) / 1000, .05);
+  prev = now;
+  const running = screen === 'playing' || screen === 'state';
+  if (screen === 'playing' && game.status === 'playing') {
+    const d = heldDirection();
+    game.update(dt, d ? { dx: d[0], dy: d[1] } : {});
+  }
+  events();
+  if (pendingState && screen === 'playing') { stateDelay -= dt; if (stateDelay <= 0) { const k = pendingState; pendingState = null; showState(k); } }
+  hurt = Math.max(0, hurt - dt);
+  $('#hit-feedback').style.opacity = String(hurt);
+  toastTimer -= dt; if (toastTimer <= 0) $('#toast').classList.remove('visible');
+  hud();
+  view.render(screen === 'paused' ? 0 : dt, { attract: screen === 'menu', live: running });
+  view.adapt(dt, screen === 'playing' && !document.hidden);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Dev/QA handle.
+window.__bunger3d = {
+  get game() { return game; }, view, play, pause, showMenu,
+  sim(seconds, input = {}) { for (let i = 0; i < seconds * 60; i++) { game.update(1 / 60, input); events(); } hud(); view.render(1 / 60, { live: true }); },
+};
