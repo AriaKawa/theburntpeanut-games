@@ -72,12 +72,12 @@ output { font: bold 22px monospace; letter-spacing: 3px; color: #fff1c4; text-sh
 #overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 90px 16px 110px;
   background: radial-gradient(ellipse at center, #08060380, #080603d9); backdrop-filter: blur(3px); }
 .overlay-title { display: flex; align-items: flex-start; }
-.overlay-title img { height: clamp(70px, 14vh, 130px); filter: drop-shadow(0 6px 18px #000); }
+.overlay-title img { width: min(clamp(258px, 51.7vh, 480px), 78vw); height: auto; filter: drop-shadow(0 6px 18px #000); }
 .overlay-title .badge { font-size: clamp(16px, 2.4vh, 24px); margin-top: 14px; }
 body.overlay-up .logo { visibility: hidden; }
 .hero { height: 34vh; max-width: 60vw; object-fit: contain; filter: drop-shadow(0 8px 25px #000); animation: bob 2.5s ease-in-out infinite; }
 #overlay.over .hero { height: 14vh; }
-#overlay.over .overlay-title img { height: clamp(50px, 9vh, 90px); }
+#overlay.over .overlay-title img { width: min(clamp(185px, 33.2vh, 332px), 70vw); }
 .hint { margin: 0; font-size: 12px; color: #c7a679; letter-spacing: 1px; }
 #overlay.over .hint { display: none; }
 #death-score { font: bold 20px monospace; letter-spacing: 2px; color: #ffd98e; text-shadow: 0 0 12px #ff9c3666; }
@@ -102,6 +102,7 @@ body.armed .screen::after { content: ''; position: absolute; inset: 0; pointer-e
 #scoreboard td { padding: 3px; border-top: 1px solid #ffffff10; }
 #scoreboard tr.fresh td { background: #ff9c3638; color: #ffe18c; }
 #scoreboard td:last-child { text-align: right; font-weight: bold; color: #ffd98e; }
+#scoreboard td[colspan] { text-align: center; font-weight: normal; color: #a68a65; letter-spacing: 1px; padding: 10px 3px; }
 
 /* Touch d-pad floats bottom-right over the game. */
 .touch { display: none; position: absolute; z-index: 3; right: max(12px, env(safe-area-inset-right)); bottom: 108px; text-align: center; opacity: .85; }

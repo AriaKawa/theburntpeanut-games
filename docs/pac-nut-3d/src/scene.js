@@ -1,6 +1,6 @@
 // 3D presentation of the Pac Nut rules: textured maze, billboarded art, lights, effects and cameras.
-import * as THREE from '../vendor/three.module.js?v=20261210d';
-import { G, W, H, TUNNEL_ROW, dirs, pos } from './rules.js?v=20261210d';
+import * as THREE from '../vendor/three.module.js?v=20261212a';
+import { G, W, H, TUNNEL_ROW, dirs, pos } from './rules.js?v=20261212a';
 
 const WALL_H = .95, INSET = .2;
 const wx = x => x - W / 2, wz = y => y - H / 2;
@@ -131,6 +131,7 @@ export function init(canvas) {
   camera.position.set(0, 34, 18);
 
   ART.forEach(load);
+  lavaNoiseTexture();
   tex.whiteGhost = whiteGhost();
   shadowTex = radial('rgba(0,0,0,.55)', 'rgba(0,0,0,0)');
   glowTex = radial('rgba(255,255,255,.9)', 'rgba(255,255,255,0)');
@@ -234,10 +235,18 @@ function skyDome(w) {
   return new THREE.Mesh(new THREE.SphereGeometry(160, 32, 16), mat);
 }
 
+// Loaded once at start-up and shared: reloading it per map showed flat orange lava until it arrived.
+let lavaNoise;
+function lavaNoiseTexture() {
+  if (lavaNoise) return lavaNoise;
+  lavaNoise = loader.load('assets/lava-noise.webp');
+  lavaNoise.wrapS = lavaNoise.wrapT = THREE.RepeatWrapping;
+  lavaNoise.colorSpace = THREE.NoColorSpace;
+  lavaNoise.anisotropy = 8;
+  return lavaNoise;
+}
 function lavaMaterial() {
-  const noise = loader.load('assets/lava-noise.webp');
-  noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
-  noise.colorSpace = THREE.NoColorSpace;
+  const noise = lavaNoiseTexture();
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, baseHalf: { value: new THREE.Vector2(W / 2 + .7, H / 2 + .7) } }]);
   uniforms.noise = { value: noise };
   return lavaMat = new THREE.ShaderMaterial({
@@ -332,10 +341,10 @@ function buildWorld(th) {
     // Basalt crags standing in the lava sea, lit from below by its glow.
     const heatMap = canvasTexture(64, (c, n) => {
       const g = c.createLinearGradient(0, n, 0, 0);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(.12, '#a0a0a0'); g.addColorStop(.4, '#101010'); g.addColorStop(1, '#000000');
+      g.addColorStop(0, '#ffffff'); g.addColorStop(.07, '#707070'); g.addColorStop(.22, '#0c0c0c'); g.addColorStop(1, '#000000');
       c.fillStyle = g; c.fillRect(0, 0, n, n);
     });
-    const rockMat = new THREE.MeshLambertMaterial({ map: themedTexture('rock', [3, 2]), color: '#a09088', emissive: '#ff5a14', emissiveMap: heatMap, flatShading: true });
+    const rockMat = new THREE.MeshLambertMaterial({ map: themedTexture('rock', [3, 2]), color: '#a09088', emissive: '#ff5a14', emissiveMap: heatMap, emissiveIntensity: .7, flatShading: true });
     for (const [x, z, s, near] of spots) {
       // Low rocks beside the board so they never block the Chase view; tall crags out on the horizon.
       const h = near ? .8 + s * 2.2 : 4 + s * 6, r = near ? .7 + s * 1.4 : 1.4 + s * 1.6;
@@ -402,6 +411,7 @@ function themedTexture(name, repeat) {
 const isWall = (x, y) => { const c = G.map[y]?.[x]; return c === undefined ? !(y === 14) : c === '#'; };
 
 let portals = [], portalPulse = 0;
+const ARCH_H = 1.62; // the opening clears the peanut (1.4 tall) and his hop
 function portalMaterial(color) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
@@ -477,12 +487,18 @@ function buildMaze() {
   const tunZ = wz(TUNNEL_ROW) + .5, arch = new Builder(), archTrim = new Builder();
   for (const side of [-1, 1]) {
     const x0 = side < 0 ? -W / 2 - .45 : W / 2 - .05, x1 = side < 0 ? -W / 2 + .05 : W / 2 + .45;
-    arch.box(x0, x1, 0, 1.25, tunZ - .92, tunZ - .64, 1 / 2);
-    arch.box(x0, x1, 0, 1.25, tunZ + .64, tunZ + .92, 1 / 2);
-    arch.box(x0, x1, 1.02, 1.25, tunZ - .64, tunZ + .64, 1 / 2);
-    archTrim.box(x0 - .01, x1 + .01, 1.25, 1.3, tunZ - .94, tunZ + .94);
-    const gate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.02), portalMaterial(th.accent));
-    gate.rotation.y = side * -Math.PI / 2; gate.position.set(side * (W / 2 + .02), .51, tunZ);
+    const top = ARCH_H + .26, za = tunZ - .92, zb = tunZ + .92, tw = .075, e = .004;
+    arch.box(x0, x1, 0, top, za, tunZ - .64, 1 / 2);
+    arch.box(x0, x1, 0, top, tunZ + .64, zb, 1 / 2);
+    arch.box(x0, x1, ARCH_H, top, tunZ - .64, tunZ + .64, 1 / 2);
+    // Trim rim along the top edges only, like the maze walls.
+    const yb = top - tw * 1.3, yt = top + e;
+    archTrim.box(x0 - e, x1 + e, yb, yt, za - e, za + tw);
+    archTrim.box(x0 - e, x1 + e, yb, yt, zb - tw, zb + e);
+    archTrim.box(x0 - e, x0 + tw, yb, yt, za - e, zb + e);
+    archTrim.box(x1 - tw, x1 + e, yb, yt, za - e, zb + e);
+    const gate = new THREE.Mesh(new THREE.PlaneGeometry(1.1, ARCH_H - .04), portalMaterial(th.accent));
+    gate.rotation.y = side * -Math.PI / 2; gate.position.set(side * (W / 2 + .02), (ARCH_H - .04) / 2, tunZ);
     const glow = new THREE.PointLight(th.accent, 2.4, 3.2, 1.6);
     glow.position.set(side * (W / 2 - .45), .6, tunZ);
     maze.add(gate, glow);
@@ -503,10 +519,11 @@ function buildMaze() {
   for (const [k, v] of G.dots) if (v === 'power') {
     const [x, y] = k.split(',').map(Number);
     const grp = new THREE.Group();
-    const ak = crossed(tex.ak, 1.3, .38, { transparent: false, alphaTest: .4, depthWrite: true });
+    const ak = crossed(tex.ak, 1.12, .33, { transparent: false, alphaTest: .4, depthWrite: true });
     ak.children[1].visible = false;
+    pullDepth(ak.material, .6);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffb44f', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    halo.scale.set(1.6, 1.6, 1);
+    halo.scale.set(1.9, 1.9, 1);
     grp.add(ak, halo);
     grp.userData = { ak, halo, x, y };
     grp.position.set(wx(x + .5), .55, wz(y + .5));
@@ -616,7 +633,7 @@ export function render(dt) {
   const th = G.theme, armed = G.weapon > 0, P = G.player, pp = pos(P), px = wx(pp.x), pz = wz(pp.y);
   updateCamera(dt, px, pz);
 
-  const trimNow = armed ? th.accent : trimColor(th);
+  const trimNow = G.mode === 'clearing' && Math.floor(clock * 7) % 2 ? '#fff1c6' : armed ? th.accent : trimColor(th);
   edgeMat.color.set(trimNow); edgeMat.emissive.set(trimNow);
   updateMotes(dt);
   if (lavaMat) lavaMat.uniforms.time.value = clock;
@@ -642,9 +659,12 @@ export function render(dt) {
   for (const [k, grp] of powerUps) {
     if (!G.dots.has(k)) { grp.visible = false; continue; }
     const { ak, halo } = grp.userData;
-    ak.rotation.y = clock * 2.2;
+    // Face the camera with a gentle sway: a full spin showed the flat cut-out edge-on as a thin line.
+    ak.quaternion.copy(camera.quaternion);
+    ak.rotateY(Math.sin(clock * 2.2 + grp.userData.x) * .5);
+    ak.rotateZ(Math.sin(clock * 1.6 + grp.userData.y) * .12);
     grp.position.y = .6 + Math.sin(clock * 3) * .08;
-    halo.material.opacity = .45 + Math.sin(clock * 6) * .2;
+    halo.material.opacity = .75 + Math.sin(clock * 6) * .2;
   }
 
   fruit.visible = !!G.fruit;

@@ -1,6 +1,6 @@
-import { G, on, start, pause, toReady, setDirection, fire, update, makeLevel } from './rules.js?v=20261210d';
-import * as view from './scene.js?v=20261210d';
-import * as sfx from './audio.js?v=20261210d';
+import { G, on, start, pause, toReady, setDirection, fire, update, makeLevel } from './rules.js?v=20261212a';
+import * as view from './scene.js?v=20261212a';
+import * as sfx from './audio.js?v=20261212a';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game'), overlay = $('#overlay');
@@ -46,8 +46,9 @@ function show() {
   const dead = G.mode === 'over';
   document.body.classList.toggle('dead', dead);
   overlay.classList.toggle('over', dead);
-  $('#death-score').hidden = !dead;
-  $('#death-score').textContent = dead ? 'SCORE ' + G.score.toLocaleString() + ' · LEVEL ' + G.level : '';
+  const paused = G.mode === 'paused';
+  $('#death-score').hidden = !dead && !paused;
+  $('#death-score').textContent = dead ? 'SCORE ' + G.score.toLocaleString() + ' · LEVEL ' + G.level : paused ? 'PAUSED' : '';
   $('#scoreboard').hidden = !dead;
   if (dead) {
     pendingRun = qualifies(G.score) ? { score: G.score, level: G.level, map: G.selectedMap } : null;
