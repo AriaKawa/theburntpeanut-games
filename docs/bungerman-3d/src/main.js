@@ -1,9 +1,8 @@
 // Bungerman 3D: the 2D game's rules engine (engine.js, unchanged) driving a three.js arena.
-import { Game, CAST } from './engine.js?v=20261212h';
-import * as view from './scene.js?v=20261212h';
-import { ArcadeAudio } from './audio.js?v=20261212h';
-import { ArcadeMusic } from './music.js?v=20261212h';
-import { CHARACTER_ATLASES } from '../assets/character-atlases.js?v=20261212h';
+import { Game, CAST } from './engine.js?v=20261213j';
+import * as view from './scene.js?v=20261213j';
+import { ArcadeAudio } from './audio.js?v=20261213j';
+import { ArcadeMusic } from './music.js?v=20261213j';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game');
@@ -37,18 +36,10 @@ $('#music').onclick = () => { musicOn = !musicOn; music.setEnabled(musicOn); sto
 syncAudioButtons();
 
 // ---------- menu ----------
-const portraitImages = {};
 function drawPortraits() {
-  for (const b of document.querySelectorAll('.character')) {
-    const id = b.dataset.character, A = CHARACTER_ATLASES[id];
-    const img = portraitImages[id] ??= Object.assign(new Image(), { src: 'assets/' + A.file });
-    if (!img.complete || !img.naturalWidth) { img.addEventListener('load', drawPortraits, { once: true }); continue; }
-    const c = b.querySelector('canvas'), k = c.getContext('2d'), f = A.frames[48];
-    const s = Math.min((c.height - 8) / f.h, (c.width - 8) / f.w);
-    k.clearRect(0, 0, c.width, c.height);
-    k.imageSmoothingQuality = 'high';
-    k.drawImage(img, f.sx, f.sy, f.w, f.h, (c.width - f.w * s) / 2, c.height - 4 - f.h * s, f.w * s, f.h * s);
-  }
+  const canvases = {};
+  for (const b of document.querySelectorAll('.character')) canvases[b.dataset.character] = b.querySelector('canvas');
+  view.portraits(canvases);
 }
 function selectCharacter(id) {
   selected = id; store.set('bungerman3d-character', id);

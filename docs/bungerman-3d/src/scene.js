@@ -1,12 +1,12 @@
 // 3D presentation of the Bungerman rules: the 2D tile art on real blocks, painted billboards, lit bombs and flames.
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261212h';
-import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261212h';
-import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261212h';
-import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261212h';
-import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261212h';
-import { CHARACTER_ATLASES } from '../assets/character-atlases.js?v=20261212h';
-import { T, metal, floor, brick, reinforcedCrate } from './tiles.js?v=20261212h';
+import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261213j';
+import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261213j';
+import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261213j';
+import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261213j';
+import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261213j';
+import { buildCharacter, pose } from './models.js?v=20261213j';
+import { T, metal, floor, brick, reinforcedCrate } from './tiles.js?v=20261213j';
 
 const wx = x => x - (COLS - 1) / 2, wz = y => y - (ROWS - 1) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -613,87 +613,47 @@ function updateWorld(dt) {
   }
 }
 
-// ---------- actors: the 2D painted sheets on camera-facing cards ----------
-const TAU2 = TAU;
-const loopIndex = (phase, count) => Math.floor(((phase % TAU2 + TAU2) % TAU2) / TAU2 * count) % count;
-const pingPong = (time, count, rate) => { const n = Math.floor(Math.max(0, time) * rate) % (count * 2 - 2); return n < count ? n : count * 2 - 2 - n; };
-// Same frame choice as the 2D characters.js spriteFrame (rows: walk down 0-1, side 2-3, up 4-5, plant 6, idle 8-9).
-function spriteFrame(action, dir, time, walk, actionTime) {
-  let row = 8, column = 0;
-  if (action === 'plant') { row = 6; column = [0, 1, 2, 1, 0][Math.min(4, Math.floor(clamp(actionTime / .34) * 5))]; }
-  else if (action === 'victory') { row = 6; column = 5; }
-  else if (action === 'walk') { const i = loopIndex(walk, 12); row = (dir === 'up' ? 4 : dir === 'left' || dir === 'right' ? 2 : 0) + Math.floor(i / 6); column = i % 6; }
-  else if (dir === 'up') { row = 9; column = 3 + pingPong(time, 3, 2); }
-  else if (dir === 'left' || dir === 'right') { row = 9; column = pingPong(time, 3, 2); }
-  else { row = 8; column = Math.floor(Math.max(0, time) * 3) % 6; }
-  return { row, column, flip: dir === 'left' };
-}
-
-const atlases = {};
-const atlasTex = id => atlases[id] ??= loadTex(CHARACTER_ATLASES[id].file.replace(/\.webp$/, ''));
-export const atlasImage = id => atlasTex(id).image;
-
+// ---------- actors: jointed 3D models (src/models.js) ----------
 class ActorView {
   constructor() {
-    this.holder = new THREE.Group();
-    this.pivot = new THREE.Group();
-    this.mat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .3, side: THREE.DoubleSide, toneMapped: false });
-    this.mesh = new THREE.Mesh(planeGeo, this.mat);
-    this.pivot.add(this.mesh); this.holder.add(this.pivot);
-    // The visible card faces the camera, so the sun sees it edge-on. This invisible twin turns to face
-    // the sun instead and casts the character's full silhouette as a shadow.
-    this.smat = new THREE.MeshBasicMaterial({ alphaTest: .3, side: THREE.DoubleSide, colorWrite: false, depthWrite: false });
-    this.smesh = new THREE.Mesh(planeGeo, this.smat);
-    this.smesh.castShadow = true;
-    this.sholder = new THREE.Group(); this.spivot = new THREE.Group();
-    this.spivot.add(this.smesh); this.sholder.add(this.spivot);
-    this.sholder.rotation.y = Math.atan2(SUN_DIR.x, SUN_DIR.z);
-    this.tex = {};
+    // holder (tile position, leans back toward a high camera) → turn (facing) → the model
+    this.holder = new THREE.Group(); this.turn = new THREE.Group(); this.holder.add(this.turn);
+    this.rigs = {}; this.rig = null;
     this.shadow = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
     this.shadow.rotation.x = -Math.PI / 2;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(.3, .38, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.boost = new THREE.Mesh(new THREE.RingGeometry(.42, .5, 48), new THREE.MeshBasicMaterial({ color: '#8cffaa', transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide }));
     this.boost.rotation.x = -Math.PI / 2;
-    scene.add(this.holder, this.sholder, this.shadow, this.ring, this.boost);
+    scene.add(this.holder, this.shadow, this.ring, this.boost);
     this.hide();
   }
-  hide() { this.holder.visible = this.sholder.visible = this.shadow.visible = this.ring.visible = this.boost.visible = false; }
-  frame(char, f, height, flip) {
-    const A = CHARACTER_ATLASES[char], base = atlasTex(char);
-    // Copy the atlas only once its image has arrived; until then the card stays hidden (no empty upload each frame).
-    this.mesh.visible = this.smesh.visible = !!base.image;
-    if (!base.image) return;
-    const t = this.tex[char] ??= base.clone();
-    if (this.mat.map !== t) { this.mat.map = this.smat.map = t; this.mat.needsUpdate = this.smat.needsUpdate = true; }
-    t.repeat.set(f.w / A.width, f.h / A.height);
-    t.offset.set(f.sx / A.width, 1 - (f.sy + f.h) / A.height);
-    const s = height / (f.referenceHeight || A.referenceHeight), k = flip ? -1 : 1;
-    this.mesh.scale.set(f.w * s * k, f.h * s, 1);
-    this.mesh.position.set(-(f.anchorX - f.w / 2) * s * k, -(f.h / 2 - f.anchorY) * s, 0);
-    this.smesh.scale.copy(this.mesh.scale); this.smesh.position.copy(this.mesh.position);
+  hide() { this.holder.visible = this.shadow.visible = this.ring.visible = this.boost.visible = false; }
+  use(char) {
+    if (this.rig?.id !== char) {
+      if (this.rig) this.rig.root.visible = false;
+      this.rig = this.rigs[char] ??= buildCharacter(char);
+      if (!this.rig.root.parent) this.turn.add(this.rig.root);
+      this.rig.root.visible = true;
+    }
+    return this.rig;
   }
 }
 
 const anim = new WeakMap();
+const YAW = { down: 0, right: Math.PI / 2, up: Math.PI, left: -Math.PI / 2 };
 function stateFor(e) {
   let st = anim.get(e);
-  if (!st) anim.set(e, st = { x: e.rx, y: e.ry, walk: 0, still: 1, plant: 0, hit: 0, death: 0, face: '', turn: 0 });
+  if (!st) anim.set(e, st = { x: e.rx, y: e.ry, walk: 0, still: 1, plant: 0, hit: 0, death: 0, yaw: YAW[e.dir] ?? 0 });
   return st;
 }
-
-// Pick the art direction from the grid direction as seen by the camera (matters for the orbiting title view).
 const camFwd = new THREE.Vector3();
-const DV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-function facing(d) {
-  camera.getWorldDirection(camFwd);
-  const fl = Math.hypot(camFwd.x, camFwd.z) || 1, fx = camFwd.x / fl, fz = camFwd.z / fl;
-  const v = DV[d] ?? DV.down, fwd = v[0] * fx + v[1] * fz, side = v[0] * -fz + v[1] * fx;
-  return Math.abs(fwd) >= Math.abs(side) ? (fwd > 0 ? 'up' : 'down') : (side > 0 ? 'right' : 'left');
-}
 
 function updateActors(dt, stretch, live) {
   const actors = [game.player, ...game.bots];
+  // From a steep camera the models lean back, away from it, so their faces turn up toward the lens.
+  camera.getWorldDirection(camFwd);
+  const lean = clamp((Math.asin(clamp(-camFwd.y, -1, 1)) - .35) * .55, 0, .38);
   views.actors.forEach((v, i) => {
     const e = actors[i];
     if (!e) { v.hide(); return; }
@@ -704,39 +664,28 @@ function updateActors(dt, stretch, live) {
       // Stay in the walk cycle through the instant between tiles; only stand still after a real stop.
       const travelling = d > .001 || Math.hypot(e.x - e.rx, e.y - e.ry) > .02;
       st.still = travelling ? 0 : st.still + dt;
-      st.turn *= Math.exp(-dt * 14);
       st.x = e.rx; st.y = e.ry;
       st.plant = Math.max(0, st.plant - dt);
       st.hit = Math.max(0, st.hit - dt);
       if (!e.alive) st.death += dt;
     }
     if (!e.alive && st.death > .8) { v.hide(); return; }
-    const x = wx(e.rx), z = wz(e.ry), dir = facing(e.dir || 'down');
-    if (dir !== st.face) { if (st.face && e.alive) st.turn = 1; st.face = dir; }
+    const x = wx(e.rx), z = wz(e.ry);
     const walking = st.still < .12;
     const action = !e.alive ? 'death' : game.status === 'won' || (game.status === 'roundWon' && e === game.player) ? 'victory' : st.plant > 0 ? 'plant' : walking ? 'walk' : 'idle';
-    const sel = spriteFrame(action === 'death' || action === 'hit' ? 'idle' : action, dir, clock, st.walk, .34 - st.plant);
-    const A = CHARACTER_ATLASES[e.character], f = A.frames[sel.row * 6 + sel.column];
-    const height = e.character === 'hutch' ? 1.47 : 1.4;
-    v.frame(e.character, f, height, sel.flip);
+    // Turn smoothly toward the grid direction along the shortest way round.
+    const want = YAW[e.dir] ?? 0;
+    let dy = ((want - st.yaw) % TAU + TAU * 1.5) % TAU - Math.PI;
+    if (live) st.yaw += dy * (1 - Math.exp(-dt * 16));
+    const rig = v.use(e.character);
+    pose(rig, { action, clock: clock + i * 1.37, walk: st.walk * 2.3, plant: 1 - st.plant / .34, hit: st.hit / .42, death: action === 'death' ? st.death / .75 : 0, inv: e.alive ? e.inv : 0, dt: live ? dt : 0 });
     v.holder.visible = v.shadow.visible = true;
     v.holder.position.set(x, 0, z);
-    v.holder.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z);
-    v.holder.scale.set(1 - .3 * st.turn, stretch, 1); // a quick pinch sells each turn instead of a hard flip
-    // Pivot poses: hop when walking, a recoil when hit, a topple when knocked out, a victory bounce.
-    let bob = 0, rot = 0, squash = 1, alpha = 1;
-    if (action === 'walk') bob = (.5 - .5 * Math.cos(st.walk * 2)) * .045;
-    if (st.hit > 0) { const kick = st.hit / .42; rot = -.2 * kick; bob += .16 * Math.sin(kick * Math.PI); }
-    if (action === 'death') { const t = clamp(st.death / .75); rot = t * 1.5; squash = 1 - t * .65; alpha = 1 - t; }
-    if (action === 'victory') { bob = Math.max(0, Math.sin(clock * 7)) * .18; rot = Math.sin(clock * 5) * .06; }
-    if (e.inv > 0 && e.alive) alpha *= .65 + .35 * Math.abs(Math.sin(clock * 6));
-    v.pivot.position.y = bob; v.pivot.rotation.z = rot; v.pivot.scale.y = squash;
-    v.sholder.visible = alpha > .45; v.sholder.position.set(x, 0, z);
-    v.spivot.position.y = bob; v.spivot.rotation.z = rot; v.spivot.scale.set(1 - .3 * st.turn, squash, 1);
-    v.mat.opacity = alpha;
-    v.mat.color.setScalar(st.hit > 0 ? 1 + st.hit * 2 : 1);
-    v.shadow.position.set(x, .012, z + .02); v.shadow.scale.set(.7 - bob, .42, 1);
-    v.shadow.material.opacity = alpha * .55;
+    v.holder.rotation.x = -lean;
+    v.turn.rotation.y = st.yaw;
+    const bob = rig.body.position.y - rig.lift, alpha = action === 'death' ? 1 - clamp(st.death / .75) : 1;
+    v.shadow.position.set(x, .012, z); v.shadow.scale.set(.62 - bob, .5 - bob, 1);
+    v.shadow.material.opacity = alpha * .4;
     v.ring.visible = e.alive;
     v.ring.position.set(x, .015, z);
     v.ring.material.color.set(e === game.player ? '#ffcf4a' : CAST[e.character]?.color ?? '#fff').multiplyScalar(e === game.player ? 2.2 : 1);
@@ -748,7 +697,7 @@ function updateActors(dt, stretch, live) {
   });
   const P = game.player;
   marker.visible = P.alive && game.status !== 'ready';
-  marker.position.set(wx(P.rx), 1.45 * stretch + .25 + Math.sin(clock * 5) * .06, wz(P.ry));
+  marker.position.set(wx(P.rx), 2.2 + Math.sin(clock * 5) * .06, wz(P.ry) - .35);
 }
 
 // ---------- bombs, rockets, pickups, flames, closing walls ----------
@@ -1146,6 +1095,34 @@ export function render(dt, { attract = false, live = true } = {}) {
   updateFlames();
   updateParticles(dt);
   if (bloom.enabled) composer.render(); else renderer.render(scene, camera);
+}
+
+// Menu portraits: each model posed three-quarter on, rendered once by a small offscreen renderer.
+export function portraits(canvases) {
+  const W = 176, H = 200;
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  r.setSize(W, H, false);
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.15;
+  const ps = new THREE.Scene();
+  ps.add(new THREE.HemisphereLight('#f4f0ff', '#5a4a3a', 1.5));
+  const key = new THREE.DirectionalLight('#fff0d8', 2.6); key.position.set(2, 4, 5); ps.add(key);
+  const rim = new THREE.DirectionalLight('#9cc8ff', 1.6); rim.position.set(-4, 3, -3); ps.add(rim);
+  const cam = new THREE.PerspectiveCamera(24, W / H, .1, 50);
+  cam.position.set(1.2, 1.15, 3.6); cam.lookAt(0, .72, 0);
+  for (const [id, c] of Object.entries(canvases)) {
+    const rig = buildCharacter(id);
+    pose(rig, { action: 'idle', clock: 0, walk: 0, plant: 0, hit: 0, death: 0, inv: 0, dt: 0 });
+    rig.root.rotation.y = .38;
+    ps.add(rig.root);
+    r.render(ps, cam);
+    const k = c.getContext('2d');
+    k.clearRect(0, 0, c.width, c.height);
+    k.drawImage(r.domElement, 0, 0, c.width, c.height);
+    ps.remove(rig.root);
+  }
+  r.dispose(); r.forceContextLoss();
 }
 
 // QA access to the live three.js objects.
