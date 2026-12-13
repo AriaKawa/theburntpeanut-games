@@ -121,6 +121,13 @@ body.menu-up .topbar .stat, body.menu-up .logo, body.menu-up .loadout { visibili
   .character canvas { width: 56px; height: 64px; }
   .drops { display: none; }
 }
+@media (max-width: 420px) {
+  /* Six readouts and two buttons share a phone-width bar. */
+  .topbar { gap: 7px; padding-left: max(9px, env(safe-area-inset-left)); padding-right: max(9px, env(safe-area-inset-right)); }
+  .game-back { padding: 0 8px; }
+  output { font-size: 15px; letter-spacing: 1px; } #best { font-size: 12px; }
+  .label { letter-spacing: 1px; }
+}
 @media (pointer: coarse) {
   .touch-buttons { display: flex; }
   body.menu-up .touch-buttons { display: none; }
