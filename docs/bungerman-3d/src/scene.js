@@ -1,19 +1,19 @@
-// 3D presentation of the Bungerman rules: the 2D tile art on real blocks, painted billboards, lit bombs and flames.
+// Bungerman 3D • instanced Blender scenery and the original arcade rules.
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261213j';
-import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261213j';
-import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261213j';
-import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261213j';
-import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261213j';
-import { buildCharacter, pose } from './models.js?v=20261213j';
-import { T, metal, floor, brick, reinforcedCrate } from './tiles.js?v=20261213j';
+import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261213-islands';
+import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261213-islands';
+import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261213-islands';
+import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261213-islands';
+import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261213-islands';
+import { buildCharacter, pose } from './models.js?v=20261213-islands';
+import { loadKit, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261213-islands';
 
 const wx = x => x - (COLS - 1) / 2, wz = y => y - (ROWS - 1) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const TAU = Math.PI * 2, BASE_DROP = 1.5;
 
 let renderer, scene, camera, clock = 0, game = null, shake = 0;
-let hemi, sun, fill, composer, bloom;
+let hemi, sun, fill, rim, composer, bloom;
 const loader = new THREE.TextureLoader();
 
 // ---------- textures ----------
@@ -39,46 +39,25 @@ const radial = (stops, size = 128) => canvasTex(size, size, (c, s) => {
   for (const [o, col] of stops) g.addColorStop(o, col);
   c.fillStyle = g; c.fillRect(0, 0, s, s);
 });
-// The 2D painters draw a 30 px tile; paint them four times larger for the blocks.
-const S = 4;
-const paintTile = (draw, base) => canvasTex(T * S, T * S, c => {
-  if (base) { c.fillStyle = base; c.fillRect(0, 0, T * S, T * S); }
-  c.scale(S, S); draw(c);
-});
-
 let glowTex, fireTex, smokeTex, shadowTex, scorchTex, hatchTex, sparkTex, aoTex;
 const ICONS = {};
 
-// ---------- themes ----------
-const WORLD = {
-  garden: {
-    zenith: '#2a7bd0', horizon: '#bfdcec', ground: '#4f8a3e', hemiSky: '#e8f2ff', hemiGround: '#4a6a32', hemiI: 0.44, sun: '#ffe2b0', sunI: 2.50, fillI: 0.29, fill: '#cfe2ff',
-    motes: '#f8ffa8', moteRise: .15, stars: 0, slab: ['#a4b5b0', '#334d5b', '#78908e'], accent: '#f05732', steelBase: '#123b31', glow: '#7dffc4',
-    sky: 0, sunSky: '#ffd9a0', cloud: '#ffffff', ridges: [[130, 2, 11, '#7d9bb8', 0], [96, 0, 6, '#56876c', 0], [70, -.6, 3, '#3f6e3e', 0]], exposure: 1.18,
-  },
-  foundry: {
-    zenith: '#1a0906', horizon: '#a8481a', ground: '#2e2724', hemiSky: '#ffd2a8', hemiGround: '#40200e', hemiI: 0.39, sun: '#ffb070', sunI: 2.26, fillI: 0.24, fill: '#ffd0b0',
-    motes: '#ff9a3a', moteRise: 1.3, stars: 0, slab: ['#ac825f', '#3e3635', '#88745f'], accent: '#eda445', steelBase: '#17191c', glow: '#ffb04a',
-    sky: 1, sunSky: '#ff7a30', cloud: '#5a2a18', ridges: [[130, 2, 9, '#6a3020', 0], [95, 1, 7, '#3e2018', 1], [70, 0, 4, '#2a1812', 1]], exposure: 1.23,
-  },
-  neon: {
-    zenith: '#05031a', horizon: '#3c1868', ground: '#0d0a22', hemiSky: '#d8ccff', hemiGround: '#20134a', hemiI: 0.39, sun: '#c8d4ff', sunI: 1.77, fillI: 0.32, fill: '#ff8ae0',
-    motes: '#5ef2ff', moteRise: .45, stars: 900, slab: ['#66809c', '#242d4c', '#486481'], accent: '#67d1eb', steelBase: '#101221', glow: '#56f0ff',
-    sky: 2, sunSky: '#bfd0ff', cloud: '#3cffd0', ridges: [[125, 2, 11, '#2a1650', 1], [90, 1, 7, '#160c34', 1]], exposure: 1.23,
-  },
-};
-
-const SUN_DIR = new THREE.Vector3(-.36, .8, -.48).normalize(); // high enough that shadows sit beside the feet
+const SUN_DIR = new THREE.Vector3(-.51, 1, -.34).normalize(); // high enough that shadows sit beside the feet
 const SKY_SUN = new THREE.Vector3(-.42, .2, -.88).normalize(); // the sun drawn low in the sky, behind the board
 let seed = 11;
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 // ---------- renderer ----------
-let baseRatio = 1, ratio = 1, slowTime = 0;
+let baseRatio = 1, ratio = 1, slowTime = 0, fastTime = 0;
 export function adapt(dt, active) {
   if (!active || dt > .1) { slowTime = 0; return; }
+  fastTime = dt < 1/54 ? fastTime + dt : Math.max(0,fastTime - 6*dt);
+  if (fastTime > 6 && ratio < baseRatio-.01) {
+    ratio=Math.min(baseRatio,ratio+.1);
+    renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio); fastTime=0;
+  }
   if (dt > 1 / 48) slowTime += dt; else slowTime = Math.max(0, slowTime - dt * .5);
-  const lowest = Math.max(.6, baseRatio * .5);
+  const lowest = Math.min(baseRatio,Math.max(.65,baseRatio*.58));
   if (slowTime > .6 && ratio > lowest + .01) { ratio = Math.max(lowest, ratio - .2); renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio); slowTime = 0; }
   else if (slowTime > 1.2 && bloom.enabled) { bloom.enabled = false; slowTime = 0; }
 }
@@ -86,11 +65,12 @@ export function adapt(dt, active) {
 const pools = { fire: [], glow: [], smoke: [], spark: [], debris: [], scorch: [], ring: [], flash: [] };
 const views = { actors: [], bombs: [], rockets: [], pickups: [], warnings: [] };
 const popups = [];
-let planeGeo, debrisGeo, holderOfMarker, marker;
+let planeGeo, debrisGeo, marker;
 
+export { loadKit };
 export function init(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  ratio = baseRatio = Math.min(devicePixelRatio || 1, 1.5);
+  ratio = baseRatio = Math.min(devicePixelRatio || 1, 1.55, Math.sqrt(3200000 / (innerWidth * innerHeight)));
   renderer.setPixelRatio(ratio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -101,7 +81,7 @@ export function init(canvas) {
   camera = new THREE.PerspectiveCamera(40, 1, .1, 400);
   camera.position.set(0, 16, 12);
   // HDR render target with MSAA, then bloom on anything brighter than white (flames, sparks, glow trim, the sun).
-  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: matchMedia('(pointer: coarse)').matches ? 0 : 4 }));
   composer.setPixelRatio(ratio);
   composer.addPass(new RenderPass(scene, camera));
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .38, .4, 1.6);
@@ -135,26 +115,29 @@ export function init(canvas) {
   sparkTex = radial([[0, '#ffffff'], [.3, 'rgba(255,240,180,.9)'], [1, 'rgba(255,160,60,0)']], 32);
   // Contact shadow: a soft dark square that grounds each block on the floor.
   aoTex = canvasTex(128, 128, (c, s) => {
-    c.filter = 'blur(9px)'; c.fillStyle = 'rgba(0,0,0,.62)';
+    c.filter = 'blur(8px)'; c.fillStyle = 'rgba(18,11,42,.72)';
     c.fillRect(s * .2, s * .2, s * .6, s * .6);
   });
   for (const k of ['range', 'rpg', 'speed']) ICONS[k] = loadTex(k + '-pixel', true);
   planeGeo = new THREE.PlaneGeometry(1, 1);
   debrisGeo = new THREE.BoxGeometry(.16, .12, .16);
 
-  // Low sun behind the board (it is drawn in the sky there too), so shadows stretch toward the camera.
+  // Soft key above the back left corner keeps the lane shadows short.
   hemi = new THREE.HemisphereLight('#e8f2ff', '#4a6a32', 1);
   sun = new THREE.DirectionalLight('#ffe2b0', 3);
   sun.position.copy(SUN_DIR).multiplyScalar(22);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const mapSize = matchMedia('(pointer:coarse)').matches ? 1024 : 2048;
+  sun.shadow.mapSize.set(mapSize,mapSize);
   Object.assign(sun.shadow.camera, { left: -9.5, right: 9.5, top: 9.5, bottom: -9.5, near: 2, far: 50 });
-  sun.shadow.bias = -.0005;
+  sun.shadow.bias = -.00026;
   sun.shadow.normalBias = .025;
-  sun.shadow.radius = 3;
+  sun.shadow.radius = mapSize===1024 ? 1.7 : 3.3;
   fill = new THREE.DirectionalLight('#cfe2ff', .55); // soft front fill so faces turned from the sun keep their paint
   fill.position.set(6, 9, 14);
-  scene.add(hemi, sun, fill);
+  rim = new THREE.DirectionalLight('#9dfbff', .84);
+  rim.position.set(4, 3, -7);
+  scene.add(hemi, sun, fill, rim);
 
   // Explosion light pool: a fixed number of lights so shaders never recompile mid-match.
   for (let i = 0; i < 4; i++) {
@@ -193,142 +176,135 @@ export function init(canvas) {
   }
   for (let i = 0; i < 6; i++) views.actors.push(new ActorView());
 
-  // Player marker: a gold chevron bobbing over the peanut you control.
-  marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(64, 64, (c, s) => {
-    c.fillStyle = '#ffcf4a'; c.strokeStyle = '#3a1d08'; c.lineWidth = 6; c.lineJoin = 'round';
-    c.beginPath(); c.moveTo(10, 14); c.lineTo(54, 14); c.lineTo(32, 50); c.closePath(); c.stroke(); c.fill();
-  }), depthTest: false, transparent: true, toneMapped: false }));
-  marker.scale.set(.34, .34, 1); marker.renderOrder = 9;
+  // Player marker remains legible in both the wide and close cameras.
+  marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(160,136,c=>{
+    c.strokeStyle='#111733'; c.lineWidth=12; c.lineJoin='round';
+    const gold=c.createLinearGradient(0,8,0,107);
+    gold.addColorStop(0,'#fffa8b'); gold.addColorStop(1,'#ffac09');
+    c.fillStyle=gold;
+    c.beginPath(); c.moveTo(31,11); c.lineTo(129,11); c.quadraticCurveTo(148,11,148,32);
+    c.lineTo(148,74); c.quadraticCurveTo(148,94,129,94);
+    c.lineTo(103,94); c.lineTo(80,123); c.lineTo(57,94); c.lineTo(31,94); c.quadraticCurveTo(12,94,12,74);
+    c.lineTo(12,32); c.quadraticCurveTo(12,11,31,11); c.stroke(); c.fill();
+    c.fillStyle='#151538'; c.font='75px Lilita, sans-serif'; c.textAlign='center';
+    c.fillText('P1',80,79);
+  }), depthTest:false, depthWrite:false, transparent:true, toneMapped:false }));
+  marker.renderOrder=9;
   scene.add(marker);
 }
 
 // ---------- board ----------
-// Blocks are instanced per kind and sit exactly on the grid: no jitter, flush with the floor.
-let board, world, floorMesh, mats = {}, cellState = [], builtGrid = null, builtTheme = '', motes, moteData, lamps = [];
-let inst = {}, trimInst, aoInst, skyMat;
-const KINDS = ['steel', 'edge', 'crate0', 'crate1', 'crate2', 'rein', 'cracked'];
-const geoSteel = new THREE.BoxGeometry(1, .8, 1).translate(0, .4, 0);
-const geoCrate = new THREE.BoxGeometry(.92, .72, .92).translate(0, .36, 0);
-// Thin frame along the top edges of each steel block: the glowing trim.
-const geoTrim = (() => {
-  const parts = [[1.02, .04, .04, 0, .8, .5], [1.02, .04, .04, 0, .8, -.5], [.04, .04, 1.02, .5, .8, 0], [.04, .04, 1.02, -.5, .8, 0]];
-  const pos = [], nor = [];
-  for (const [w, h, d, x, y, z] of parts) {
-    const b = new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed();
-    pos.push(...b.attributes.position.array); nor.push(...b.attributes.normal.array);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  return g;
-})();
-const geoAO = new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2).translate(0, .006, 0);
-const SHARED_GEO = new Set([geoSteel, geoCrate, geoTrim, geoAO]);
-
-function kindOf(v, x, y) {
-  if (v === 1) return x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1 ? 'edge' : 'steel';
-  if (v === 2) return 'crate' + ((x * 7 + y * 3) % 3);
-  if (v === 3) return 'rein';
-  if (v === 4) return 'cracked';
-  return null;
+// The collision grid is unchanged. Each category has its own sculpt and,
+// where appropriate, a matching luminous insert that follows the same matrix.
+let board, world, cellState = [], builtGrid = null, builtTheme = '', motes, moteData, scenery;
+let inst = {}, aoInst, skyMat, mats = {};
+const KINDS = ['steel','edge','crate','rein','cracked'];
+const geoAO = new THREE.PlaneGeometry(1.64,1.64).rotateX(-Math.PI/2).translate(0,.006,0);
+function kindOf(v,x,y) {
+  if (v===1) return x===0 || y===0 || x===COLS-1 || y===ROWS-1 ? 'edge':'steel';
+  return [null,null,'crate','rein','cracked'][v];
 }
-const steelish = k => k === 'steel' || k === 'edge';
-
-function themeMaterials(theme) {
-  const w = WORLD[theme], out = {};
-  const steel = edge => new THREE.MeshStandardMaterial({ map: paintTile(c => metal(c, 0, 0, edge, theme), w.steelBase), roughness: .72, metalness: .18 });
-  out.steel = steel(false); out.edge = steel(true);
-  for (let i = 0; i < 3; i++) out['crate' + i] = new THREE.MeshStandardMaterial({ map: paintTile(c => brick(c, 0, 0, i * 5 + 1), '#3a261d'), roughness: .88 });
-  out.rein = new THREE.MeshStandardMaterial({ map: paintTile(c => reinforcedCrate(c, 0, 0, false), '#302922'), roughness: .7, metalness: .15 });
-  out.cracked = new THREE.MeshStandardMaterial({ map: paintTile(c => reinforcedCrate(c, 0, 0, true), '#302922'), roughness: .8, metalness: .05 });
-  out.ghost = new THREE.MeshStandardMaterial({ map: out.steel.map, roughness: .72, metalness: .18, emissive: '#ff5a1e', emissiveIntensity: .08 });
-  // Colours above 1 are what the bloom picks up: a gentle halo on the trim, not a neon sign.
-  out.trim = new THREE.MeshBasicMaterial({ color: new THREE.Color(w.glow).multiplyScalar(2) });
-  out.ao = new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
-  return out;
-}
-
 function disposeGroup(g) {
   if (!g) return;
   scene.remove(g);
-  g.traverse(o => {
-    if (o.geometry && !SHARED_GEO.has(o.geometry) && o.geometry !== planeGeo) o.geometry.dispose();
-    const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
-    for (const m of ms) if (!Object.values(mats).includes(m)) { m.map?.dispose(); m.dispose(); }
+  const materials = new Set(), textures = new Set();
+  g.traverse(o=>{
+    if (o.isInstancedMesh) o.dispose();
+    if (o.geometry && o.geometry !== geoAO && o.geometry !== planeGeo && !ownsGeometry(o.geometry)) o.geometry.dispose();
+    if (o.material) materials.add(o.material);
   });
+  for (const m of materials) {
+    if (m.map && ![glowTex,shadowTex,aoTex].includes(m.map)) textures.add(m.map);
+    m.dispose();
+  }
+  for (const tex of textures) tex.dispose();
 }
 
 function buildBoard() {
-  disposeGroup(board);
-  for (const m of Object.values(mats)) { if (m.map !== aoTex) m.map?.dispose(); m.dispose(); }
   const theme = game.mapId;
-  mats = themeMaterials(theme);
-  board = new THREE.Group();
-
-  // Floor: the 2D floor painter, cell by cell, as one texture.
-  const ftex = canvasTex(COLS * T * S, ROWS * T * S, c => {
-    c.scale(S, S);
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) floor(c, x * T, y * T, x, y, theme);
-  });
-  floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(COLS, ROWS), new THREE.MeshStandardMaterial({ map: ftex, roughness: .9 }));
-  floorMesh.rotation.x = -Math.PI / 2; floorMesh.receiveShadow = true;
-  board.add(floorMesh);
-
-  const cap = COLS * ROWS;
-  inst = {};
-  for (const k of KINDS) {
-    const m = new THREE.InstancedMesh(steelish(k) ? geoSteel : geoCrate, mats[k], cap);
-    m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0;
-    inst[k] = m; board.add(m);
+  if (builtTheme !== theme) {
+    disposeGroup(board);
+    mats.ghost?.dispose();
+    board = new THREE.Group();
+    const enamel = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.03});
+    const wood = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.71});
+    mats = {
+      trim: new THREE.MeshBasicMaterial({vertexColors:true}),
+      ghost: new THREE.MeshStandardMaterial({vertexColors:true,emissive:'#ff4c1b',emissiveIntensity:.68})
+    };
+    const size=96;
+    const ftex = canvasTex(COLS*size,ROWS*size,c=>paintFloor(c,COLS,ROWS,theme,size));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(COLS,ROWS),
+      new THREE.MeshStandardMaterial({map:ftex,roughness:theme==='neon'?.44:.89}));
+    floor.rotation.x=-Math.PI/2; floor.receiveShadow=true;
+    board.add(floor);
+    function batch(geo,material,shadows=false) {
+      const m=new THREE.InstancedMesh(geo,material,COLS*ROWS);
+      m.castShadow=m.receiveShadow=shadows;
+      m.frustumCulled=false; m.count=0;
+      board.add(m);
+      return m;
+    }
+    inst = {
+      steel: [batch(kit[theme+'Block'],enamel,true),batch(kit[theme+'Light'],mats.trim)],
+      edge: [batch(kit[theme+'Rim'],enamel,true),batch(kit[theme+'RimLight'],mats.trim)],
+      crate: [batch(kit.crate,wood,true)],
+      rein: [batch(kit.lockbox,wood,true)],
+      cracked: [batch(kit.split,wood,true)]
+    };
+    aoInst=batch(geoAO,new THREE.MeshBasicMaterial({map:aoTex,transparent:true,depthWrite:false,opacity:.94}));
+    aoInst.renderOrder=-1;
+    scene.add(board);
+    buildWorld(theme);
+    builtTheme=theme;
   }
-  trimInst = new THREE.InstancedMesh(geoTrim, mats.trim, cap); trimInst.frustumCulled = false;
-  aoInst = new THREE.InstancedMesh(geoAO, mats.ao, cap); aoInst.frustumCulled = false; aoInst.renderOrder = -1;
-  board.add(trimInst, aoInst);
-
-  cellState = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => ({ kind: null, land: 0, jolt: 0 })));
-  builtGrid = game.grid;
+  cellState = Array.from({length:ROWS},()=>Array.from({length:COLS},()=>({kind:null,land:0,jolt:0})));
+  builtGrid=game.grid;
   syncCells(false);
-  scene.add(board);
-  if (builtTheme !== theme) buildWorld(theme);
-  builtTheme = theme;
 }
 
-function syncCells(animate = true) {
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    const k = kindOf(game.grid[y][x], x, y), st = cellState[y][x];
-    if (st.kind === k) continue;
-    // Closing steel lands with a short squash; damaged crates jolt.
-    if (animate && steelish(k)) st.land = .22;
-    if (animate && k === 'cracked') st.jolt = .25;
-    st.kind = k;
+let dirty=false;
+function syncCells(animate=true) {
+  for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++) {
+    const k=kindOf(game.grid[y][x],x,y), st=cellState[y][x];
+    if (st.kind===k) continue;
+    st.kind=k; dirty=true;
+    if (animate && k==='steel') st.land=.22;
+    if (animate && k==='cracked') st.jolt=.25;
   }
 }
 
-const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v4 = new THREE.Vector3(), s4 = new THREE.Vector3(), zAxis = new THREE.Vector3(0, 0, 1);
+const m4=new THREE.Matrix4(), q4=new THREE.Quaternion(), v4=new THREE.Vector3(), s4=new THREE.Vector3(), zAxis=new THREE.Vector3(0,0,1);
 function animateCells(dt) {
-  const n = {};
-  for (const k of KINDS) n[k] = 0;
-  let nt = 0, na = 0;
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    const st = cellState[y][x];
+  mats.trim.color.set(game.overtime ? '#ff2814':WORLD[builtTheme].glow)
+    .multiplyScalar(game.overtime ? 2.55+Math.sin(clock*9)*1.34 : 1.69+Math.sin(clock*1.6)*.17);
+  if (!dirty) return;
+  dirty=false;
+  for (const k of KINDS) for (const m of inst[k]) m.count=0;
+  aoInst.count=0;
+  for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++) {
+    const st=cellState[y][x];
     if (!st.kind) continue;
-    let lift = 0, tilt = 0;
-    s4.set(1, 1, 1);
-    if (st.land > 0) { st.land = Math.max(0, st.land - dt); const p = st.land / .22; s4.set(1 + p * .1, 1 - p * .18, 1 + p * .1); }
-    if (st.jolt > 0) { st.jolt = Math.max(0, st.jolt - dt); const p = st.jolt / .25; lift = Math.sin(p * Math.PI) * .06; tilt = Math.sin(p * 20) * .04 * p; }
-    v4.set(wx(x), lift, wz(y)); q4.setFromAxisAngle(zAxis, tilt);
-    m4.compose(v4, q4, s4);
-    inst[st.kind].setMatrixAt(n[st.kind]++, m4);
-    if (steelish(st.kind)) trimInst.setMatrixAt(nt++, m4);
-    m4.makeTranslation(wx(x), 0, wz(y));
-    aoInst.setMatrixAt(na++, m4);
+    let lift=0,tilt=0;
+    s4.set(1,1,1);
+    if (st.land>0) {
+      st.land=Math.max(0,st.land-dt);
+      const p=st.land/.22;
+      s4.set(1+p*.1,1-p*.18,1+p*.1); dirty=true;
+    }
+    if (st.jolt>0) {
+      st.jolt=Math.max(0,st.jolt-dt);
+      const p=st.jolt/.25;
+      lift=Math.sin(p*Math.PI)*.06; tilt=Math.sin(p*20)*.04*p; dirty=true;
+    }
+    v4.set(wx(x),lift,wz(y)); q4.setFromAxisAngle(zAxis,tilt);
+    m4.compose(v4,q4,s4);
+    for (const m of inst[st.kind]) m.setMatrixAt(m.count++,m4);
+    m4.makeTranslation(wx(x),0,wz(y));
+    aoInst.setMatrixAt(aoInst.count++,m4);
   }
-  for (const k of KINDS) { inst[k].count = n[k]; inst[k].instanceMatrix.needsUpdate = true; }
-  trimInst.count = nt; trimInst.instanceMatrix.needsUpdate = true;
-  aoInst.count = na; aoInst.instanceMatrix.needsUpdate = true;
-  // Trim breathes slowly; in overtime it turns to warning red.
-  const w = WORLD[builtTheme];
-  mats.trim.color.set(game.overtime ? '#ff4a2a' : w.glow).multiplyScalar(game.overtime ? 1.8 + Math.max(0, Math.sin(clock * 10)) * 1.2 : 1.75 + Math.sin(clock * 1.6) * .2);
+  for (const k of KINDS) for (const m of inst[k]) m.instanceMatrix.needsUpdate=true;
+  aoInst.instanceMatrix.needsUpdate=true;
 }
 
 // ---------- world around the board ----------
@@ -370,159 +346,11 @@ void main(){
     }
   }
   gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }`,
   });
   return new THREE.Mesh(new THREE.SphereGeometry(170, 48, 24), skyMat);
-}
-
-// Layered silhouettes on the horizon: hills and mountains, or a blocky skyline with lit windows.
-function ridge(w, [R, base, amp, color, blocky]) {
-  const pts = [], ph = [rand() * TAU, rand() * TAU, rand() * TAU, rand() * TAU];
-  if (blocky) {
-    let a = 0;
-    while (a < TAU) { const step = .02 + rand() * .05, hh = base + rand() * amp * (rand() < .15 ? 1.6 : 1); pts.push([a, hh], [Math.min(TAU, a + step), hh]); a += step; }
-  } else {
-    for (let i = 0; i <= 240; i++) {
-      const a = i / 240 * TAU;
-      pts.push([a, base + amp * (.55 + .25 * Math.sin(a * 3 + ph[0]) + .15 * Math.sin(a * 7 + ph[1]) + .08 * Math.sin(a * 17 + ph[2]) + .04 * Math.sin(a * 41 + ph[3]))]);
-    }
-  }
-  const pos = [], idx = [], low = -BASE_DROP - 4;
-  pts.forEach(([a, h], i) => {
-    const x = Math.cos(a) * R, z = Math.sin(a) * R;
-    pos.push(x, low, z, x, h, z);
-    if (i) { const b = (i - 1) * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  // Fade the silhouette toward the horizon colour at its foot, like haze.
-  const cols = [], top = new THREE.Color(color), foot = new THREE.Color(color).lerp(new THREE.Color(w.horizon), .4);
-  pts.forEach(() => cols.push(foot.r, foot.g, foot.b, top.r, top.g, top.b));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  const group = new THREE.Group();
-  group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })));
-  if (blocky) {
-    const win = [], hue = new THREE.Color(w.sky === 2 ? '#5ef2ff' : '#ffb04a');
-    for (let i = 0; i < pts.length; i += 2) {
-      const [a0, hh] = pts[i], a1 = pts[i + 1][0];
-      for (let k = 0; k < 6; k++) {
-        const a = a0 + rand() * (a1 - a0), y = low + 3 + rand() * (hh - low - 3.5);
-        if (y > hh - .5) continue;
-        win.push(Math.cos(a) * (R - .3), y, Math.sin(a) * (R - .3));
-      }
-    }
-    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(win, 3));
-    group.add(new THREE.Points(wg, new THREE.PointsMaterial({ color: hue.multiplyScalar(1.3), size: 2, sizeAttenuation: false, fog: false })));
-  }
-  return group;
-}
-
-function groundTexture(theme) {
-  if (theme === 'garden') return canvasTex(256, 256, (c, s) => {
-    c.fillStyle = '#5d9a46'; c.fillRect(0, 0, s, s);
-    for (let i = 0; i < 2600; i++) { const g = 90 + Math.random() * 90; c.fillStyle = `rgba(${g * .45 | 0},${g | 0},${g * .35 | 0},.5)`; c.fillRect(Math.random() * s, Math.random() * s, 2, 5); }
-    for (let i = 0; i < 40; i++) { c.fillStyle = ['#ffe36b', '#ffffff', '#ff8fb0'][i % 3]; c.fillRect(Math.random() * s, Math.random() * s, 3, 3); }
-  }, [30, 30]);
-  if (theme === 'foundry') return canvasTex(256, 256, (c, s) => {
-    c.fillStyle = '#3b3330'; c.fillRect(0, 0, s, s);
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-      const g = c.createLinearGradient(0, y * 64, 0, y * 64 + 64); g.addColorStop(0, '#5a4c44'); g.addColorStop(1, '#2f2827');
-      c.fillStyle = g; c.fillRect(x * 64 + 2, y * 64 + 2, 60, 60);
-      c.fillStyle = '#c2a17b'; for (const [dx, dy] of [[6, 6], [56, 6], [6, 56], [56, 56]]) c.fillRect(x * 64 + dx, y * 64 + dy, 3, 3);
-    }
-  }, [36, 36]);
-  return canvasTex(256, 256, (c, s) => {
-    c.fillStyle = '#0d0a22'; c.fillRect(0, 0, s, s);
-    c.strokeStyle = '#7a3fd8'; c.lineWidth = 3; c.shadowColor = '#b06cff'; c.shadowBlur = 8;
-    c.strokeRect(0, 0, s, s);
-    c.strokeStyle = '#2fd2e8'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(s / 2, 0); c.lineTo(s / 2, s); c.moveTo(0, s / 2); c.lineTo(s, s / 2); c.stroke();
-  }, [40, 40]);
-}
-
-function slab(w, theme) {
-  const g = new THREE.Group(), m = .55, sw = COLS + m * 2, sd = ROWS + m * 2;
-  const side = canvasTex(256, 96, (c, W, H) => {
-    const gr = c.createLinearGradient(0, 0, 0, H); w.slab.forEach((col, i) => gr.addColorStop(i / (w.slab.length - 1), col));
-    c.fillStyle = gr; c.fillRect(0, 0, W, H);
-    for (let x = 0; x < W; x += 24) { c.fillStyle = '#d2b338'; c.fillRect(x, 0, 12, 12); c.fillStyle = '#243338'; c.fillRect(x + 12, 0, 12, 12); }
-    c.fillStyle = '#00000055'; c.fillRect(0, 12, W, 3);
-    for (let x = 12; x < W; x += 64) { c.fillStyle = '#1a2328'; c.fillRect(x, 36, 40, 34); c.fillStyle = '#ffffff22'; c.fillRect(x + 2, 38, 36, 2); }
-  }, [6, 1]);
-  const top = canvasTex(64, 64, (c, s) => {
-    c.fillStyle = '#d2b338'; c.fillRect(0, 0, s, s);
-    c.strokeStyle = '#243338'; c.lineWidth = 11;
-    for (let o = -s; o < s * 2; o += 32) { c.beginPath(); c.moveTo(o, s); c.lineTo(o + s, 0); c.stroke(); }
-  }, [sw * 1.5, sd * 1.5]);
-  const sideMat = new THREE.MeshStandardMaterial({ map: side, roughness: .6, metalness: .3 });
-  const box = new THREE.Mesh(new THREE.BoxGeometry(sw, BASE_DROP, sd).translate(0, -BASE_DROP / 2 - .002, 0),
-    [sideMat, sideMat, new THREE.MeshStandardMaterial({ map: top, roughness: .7 }), sideMat, sideMat, sideMat]);
-  box.receiveShadow = true;
-  g.add(box);
-  // Status lamps along the rim, like the 2D cabinet's blinking rail lights.
-  lamps = [];
-  const lampGeo = new THREE.BoxGeometry(.32, .1, .12);
-  const ring = [];
-  for (let x = -5; x <= 5; x += 2.5) { ring.push([x, -sd / 2, 0]); ring.push([x, sd / 2, 0]); }
-  for (let z = -3.75; z <= 3.75; z += 2.5) { ring.push([-sw / 2, z, Math.PI / 2]); ring.push([sw / 2, z, Math.PI / 2]); }
-  for (const [x, z, r] of ring) {
-    const lm = new THREE.MeshStandardMaterial({ color: '#222', emissive: w.accent, emissiveIntensity: 1 });
-    const l = new THREE.Mesh(lampGeo, lm); l.position.set(x, -.32, z); l.rotation.y = r;
-    l.userData.phase = rand() * 6; lamps.push(l); g.add(l);
-  }
-  return g;
-}
-
-function prop(theme) {
-  const g = new THREE.Group();
-  if (theme === 'garden') {
-    if (rand() < .55) {
-      const h = 1.4 + rand() * 1.6;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.12, .18, h * .45, 6), new THREE.MeshLambertMaterial({ color: '#6b4a2c' }));
-      trunk.position.y = h * .22; g.add(trunk);
-      const leaf = new THREE.MeshLambertMaterial({ color: ['#3f8f3a', '#4ea544', '#2f7a3a'][rand() * 3 | 0], flatShading: true });
-      for (let i = 0; i < 3; i++) {
-        const c = new THREE.Mesh(new THREE.ConeGeometry(.9 - i * .22, h * .45, 7), leaf);
-        c.position.y = h * (.42 + i * .2); g.add(c);
-      }
-    } else {
-      const leaf = new THREE.MeshLambertMaterial({ color: ['#4ea544', '#5cb84c', '#3a8a3c'][rand() * 3 | 0], flatShading: true });
-      for (let i = 0; i < 3; i++) {
-        const b = new THREE.Mesh(new THREE.IcosahedronGeometry(.45 + rand() * .3, 0), leaf);
-        b.position.set((rand() - .5) * .9, .3, (rand() - .5) * .9); g.add(b);
-      }
-      if (rand() < .6) {
-        const fl = new THREE.Mesh(new THREE.SphereGeometry(.09, 6, 4), new THREE.MeshBasicMaterial({ color: ['#ffe36b', '#ff8fb0', '#ffffff'][rand() * 3 | 0] }));
-        fl.position.set(0, .78, 0); g.add(fl);
-      }
-    }
-  } else if (theme === 'foundry') {
-    if (rand() < .5) {
-      const h = 2.5 + rand() * 4;
-      const stack = new THREE.Mesh(new THREE.CylinderGeometry(.32, .45, h, 10), new THREE.MeshStandardMaterial({ color: '#5a3a2c', roughness: .9 }));
-      stack.position.y = h / 2; g.add(stack);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(.34, .07, 6, 14), new THREE.MeshStandardMaterial({ color: '#331a10', emissive: '#ff6a1a', emissiveIntensity: 1.6 }));
-      rim.rotation.x = Math.PI / 2; rim.position.y = h; g.add(rim);
-      for (const b of [.3, .6]) { const band = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .1, 10), new THREE.MeshStandardMaterial({ color: '#b2723d', metalness: .6, roughness: .4 })); band.position.y = h * b; g.add(band); }
-    } else {
-      const w = 1.2 + rand(), h = .9 + rand() * .8;
-      const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, 1), new THREE.MeshStandardMaterial({ color: '#4a3b34', roughness: .8, metalness: .2 }));
-      box.position.y = h / 2; g.add(box);
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(w * .6, h * .35), new THREE.MeshBasicMaterial({ color: '#ff8a2a' }));
-      win.position.set(0, h * .45, .501); g.add(win);
-    }
-  } else {
-    const h = 1.5 + rand() * 6, w = .8 + rand() * .9, hue = rand() < .5 ? '#2fe0ff' : '#ff4fd8';
-    const winTex = canvasTex(64, 128, (c, W, H) => {
-      c.fillStyle = '#100c26'; c.fillRect(0, 0, W, H);
-      for (let y = 4; y < H; y += 10) for (let x = 4; x < W; x += 12) if (Math.random() < .45) { c.fillStyle = Math.random() < .5 ? hue : '#fff2b0'; c.globalAlpha = .4 + Math.random() * .6; c.fillRect(x, y, 7, 5); }
-      c.globalAlpha = 1;
-    }, [1, Math.max(1, h / 3)]);
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshStandardMaterial({ color: '#1a1638', emissive: '#ffffff', emissiveMap: winTex, emissiveIntensity: .8, roughness: .4, metalness: .5 }));
-    tower.position.y = h / 2; g.add(tower);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + .06, .08, w + .06), new THREE.MeshBasicMaterial({ color: hue }));
-    cap.position.y = h; g.add(cap);
-  }
-  return g;
 }
 
 function buildWorld(theme) {
@@ -531,42 +359,15 @@ function buildWorld(theme) {
   const w = WORLD[theme];
   seed = { garden: 11, foundry: 29, neon: 53 }[theme];
   scene.background = new THREE.Color(w.horizon);
-  scene.fog = new THREE.Fog(w.horizon, 34, 95);
+  scene.fog = new THREE.Fog(w.fog, 21, 54);
+  rim.color.set(w.rim); rim.intensity = w.rimI;
+  bloom.strength = w.bloom;
   hemi.color.set(w.hemiSky); hemi.groundColor.set(w.hemiGround); hemi.intensity = w.hemiI;
   sun.color.set(w.sun); sun.intensity = w.sunI;
   fill.color.set(w.fill); fill.intensity = w.fillI;
   renderer.toneMappingExposure = w.exposure;
   world.add(skyDome(w));
-  for (const r of w.ridges) world.add(ridge(w, r));
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.MeshLambertMaterial({ map: groundTexture(theme), color: theme === 'neon' ? '#ffffff' : '#ffffff' }));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -BASE_DROP; ground.receiveShadow = true;
-  world.add(ground, slab(w, theme));
-
-  // Props: a near band hugging the slab and a far ring to the horizon.
-  const hw = COLS / 2 + 1.6, hh = ROWS / 2 + 1.6, per = 2 * (hw + hh);
-  const spots = [];
-  for (let i = 0; i < 34; i++) {
-    let t = ((i + rand() * .6) / 34) * per * 2, x, z;
-    const out = 1 + rand() * 6;
-    if (t < 2 * hw) { x = -hw + t; z = -hh - out; }
-    else if ((t -= 2 * hw) < 2 * hh) { x = hw + out; z = -hh + t; }
-    else if ((t -= 2 * hh) < 2 * hw) { x = hw - t; z = hh + out + 1.5; }
-    else { t -= 2 * hw; x = -hw - out; z = hh - t; }
-    spots.push([x, z, .7 + rand() * .5]);
-  }
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * TAU + rand() * .2, d = 22 + rand() * 30;
-    spots.push([Math.cos(a) * d * 1.15, Math.sin(a) * d, 1.2 + rand() * 1.6]);
-  }
-  // Each prop sits on a soft contact shadow, so none of them look like they float over the ground.
-  const footMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: .75, polygonOffset: true, polygonOffsetFactor: -1 });
-  for (const [x, z, s] of spots) {
-    const p = prop(theme);
-    p.position.set(x, -BASE_DROP, z); p.scale.setScalar(s); p.rotation.y = rand() * TAU;
-    const foot = new THREE.Mesh(planeGeo, footMat);
-    foot.rotation.x = -Math.PI / 2; foot.position.set(x, -BASE_DROP + .02, z); foot.scale.setScalar(2.4 * s);
-    world.add(p, foot);
-  }
+  scenery = landscape(world,theme,rand,shadowTex);
 
   if (w.stars) {
     const p = new Float32Array(w.stars * 3);
@@ -592,7 +393,7 @@ function buildWorld(theme) {
 }
 
 function updateWorld(dt) {
-  if (skyMat) skyMat.uniforms.time.value = clock;
+  if (skyMat) skyMat.uniforms.time.value = reducedMotion ? 0 : clock;
   if (motes) {
     const p = motes.geometry.attributes.position.array;
     moteData.forEach((m, i) => {
@@ -605,15 +406,28 @@ function updateWorld(dt) {
     motes.geometry.attributes.position.needsUpdate = true;
     motes.material.opacity = .65 + Math.sin(clock * 2) * .2;
   }
-  // Rim lamps chase around the board; in overtime they flash red together.
-  const alarm = game?.overtime;
-  for (const l of lamps) {
-    if (alarm) { l.material.emissive.set('#ff3a1a'); l.material.emissiveIntensity = Math.sin(clock * 10) > 0 ? 2.2 : .15; }
-    else { l.material.emissive.set(WORLD[builtTheme].accent); l.material.emissiveIntensity = Math.sin(clock * 2 + l.userData.phase) > .75 ? 2.4 : .6; }
-  }
+  scenery(reducedMotion ? 0 : clock,scene.fog,camera);
 }
 
 // ---------- actors: jointed 3D models (src/models.js) ----------
+// Texture UVs stay identical at a smaller tessellation. Portraits still use
+// the full-resolution geometry. The play camera sees each detail at a few pixels.
+const compact = new WeakMap();
+function optimizeRig(root) {
+  const coarse=matchMedia('(pointer: coarse)').matches;
+  root.traverse(o=>{
+    if (!o.isMesh) return;
+    const g=o.geometry;
+    if (g.type!=='SphereGeometry') return;
+    const p=g.parameters;
+    if (p.widthSegments<28 || p.heightSegments<18) return;
+    if (!compact.has(g)) {
+      compact.set(g,new THREE.SphereGeometry(p.radius,coarse?16:24,coarse?11:16,
+        p.phiStart,p.phiLength,p.thetaStart,p.thetaLength));
+    }
+    o.geometry=compact.get(g);
+  });
+}
 class ActorView {
   constructor() {
     // holder (tile position, leans back toward a high camera) → turn (facing) → the model
@@ -633,7 +447,7 @@ class ActorView {
     if (this.rig?.id !== char) {
       if (this.rig) this.rig.root.visible = false;
       this.rig = this.rigs[char] ??= buildCharacter(char);
-      if (!this.rig.root.parent) this.turn.add(this.rig.root);
+      if (!this.rig.root.parent) { optimizeRig(this.rig.root); this.turn.add(this.rig.root); }
       this.rig.root.visible = true;
     }
     return this.rig;
@@ -647,9 +461,9 @@ function stateFor(e) {
   if (!st) anim.set(e, st = { x: e.rx, y: e.ry, walk: 0, still: 1, plant: 0, hit: 0, death: 0, yaw: YAW[e.dir] ?? 0 });
   return st;
 }
-const camFwd = new THREE.Vector3();
+const camFwd = new THREE.Vector3(), screenUp = new THREE.Vector3();
 
-function updateActors(dt, stretch, live) {
+function updateActors(dt, live) {
   const actors = [game.player, ...game.bots];
   // From a steep camera the models lean back, away from it, so their faces turn up toward the lens.
   camera.getWorldDirection(camFwd);
@@ -678,7 +492,7 @@ function updateActors(dt, stretch, live) {
     let dy = ((want - st.yaw) % TAU + TAU * 1.5) % TAU - Math.PI;
     if (live) st.yaw += dy * (1 - Math.exp(-dt * 16));
     const rig = v.use(e.character);
-    pose(rig, { action, clock: clock + i * 1.37, walk: st.walk * 2.3, plant: 1 - st.plant / .34, hit: st.hit / .42, death: action === 'death' ? st.death / .75 : 0, inv: e.alive ? e.inv : 0, dt: live ? dt : 0 });
+    pose(rig, { action, clock: clock + i * 1.37, walk: st.walk * 2.3, plant: 1 - st.plant / .34, hit: st.hit / .42, death: action === 'death' ? st.death / .75 : 0, inv: 0, dt: live ? dt : 0 });
     v.holder.visible = v.shadow.visible = true;
     v.holder.position.set(x, 0, z);
     v.holder.rotation.x = -lean;
@@ -689,6 +503,10 @@ function updateActors(dt, stretch, live) {
     v.ring.visible = e.alive;
     v.ring.position.set(x, .015, z);
     v.ring.material.color.set(e === game.player ? '#ffcf4a' : CAST[e.character]?.color ?? '#fff').multiplyScalar(e === game.player ? 2.2 : 1);
+    // Signal spawn protection with the floor ring so the face stays visible.
+    if (live && e.alive && e.inv>0) {
+      v.ring.material.color.set('#71efff').multiplyScalar(reducedMotion?1.6:1.8+.64*Math.sin(clock*7));
+    }
     v.boost.visible = e.alive && e.speedBoost > 0;
     if (v.boost.visible) {
       v.boost.position.set(x, .018, z);
@@ -697,7 +515,13 @@ function updateActors(dt, stretch, live) {
   });
   const P = game.player;
   marker.visible = P.alive && game.status !== 'ready';
-  marker.position.set(wx(P.rx), 2.2 + Math.sin(clock * 5) * .06, wz(P.ry) - .35);
+  // Offset in the camera's up direction. A world-Y offset would make the
+  // tag drift sideways at the edges of a perspective view.
+  marker.position.set(wx(P.rx), 1.26*Math.cos(lean), wz(P.ry)-1.26*Math.sin(lean));
+  const span=clamp(camera.position.distanceTo(marker.position)*16/height,.54,.87);
+  screenUp.setFromMatrixColumn(camera.matrixWorld,1);
+  marker.position.addScaledVector(screenUp,.31+span*.49+(reducedMotion?0:Math.sin(clock*5)*.042));
+  marker.scale.set(span,.85*span,1);
 }
 
 // ---------- bombs, rockets, pickups, flames, closing walls ----------
@@ -736,15 +560,18 @@ function makeRocket() {
 }
 function makePickup() {
   const g = new THREE.Group();
-  const icon = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .4, side: THREE.DoubleSide, toneMapped: false }));
+  const icon = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .28, side: THREE.DoubleSide, toneMapped: false }));
   icon.castShadow = true;
   icon.position.y = .05;
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   halo.scale.set(1.2, 1.2, 1);
   const pad = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   pad.rotation.x = -Math.PI / 2; pad.scale.set(1, 1, 1);
-  g.add(icon, halo);
-  g.userData = { icon, halo, pad };
+  const token = new THREE.Mesh(new THREE.CylinderGeometry(.393,.393,.098,32).rotateX(Math.PI/2),new THREE.MeshStandardMaterial({color:'#131935',roughness:.28,metalness:.22}));
+  const bezel = new THREE.Mesh(new THREE.TorusGeometry(.379,.031,6,40),new THREE.MeshBasicMaterial());
+  bezel.position.z=.05; token.add(bezel); g.add(icon, token, halo);
+  icon.renderOrder=2;
+  g.userData = { icon, halo, pad, token, bezel };
   scene.add(g, pad);
   return g;
 }
@@ -752,7 +579,7 @@ const PICKUP_COLOR = { range: '#5aa8ff', rpg: '#ffad42', speed: '#7dff8a' };
 function makeWarning() {
   const decal = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: hatchTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
   decal.rotation.x = -Math.PI / 2;
-  const ghost = new THREE.Mesh(geoSteel, mats.ghost);
+  const ghost = new THREE.Mesh(kit[builtTheme+'Block'], mats.ghost);
   scene.add(decal, ghost);
   return { decal, ghost };
 }
@@ -805,14 +632,18 @@ function updateRockets(dt) {
   }
 }
 
-function updatePickups(stretch) {
+function updatePickups() {
   for (const [p, g] of syncPool(game.pickups, stores.pickups, makePickup)) {
-    const { icon, halo, pad } = g.userData, col = PICKUP_COLOR[p.type] ?? '#fff';
+    const { icon, halo, pad, token, bezel } = g.userData, col = PICKUP_COLOR[p.type] ?? '#fff';
     if (icon.material.map !== ICONS[p.type]) { icon.material.map = ICONS[p.type]; icon.material.needsUpdate = true; }
     g.visible = pad.visible = true;
     g.position.set(wx(p.x), .5 + Math.sin(clock * 3 + p.x) * .08, wz(p.y));
-    icon.rotation.y = Math.atan2(camera.position.x - wx(p.x), camera.position.z - wz(p.y)) + Math.sin(clock * 2.4 + p.x) * .35;
-    icon.scale.set(.74, .74 * stretch, 1);
+    token.quaternion.copy(camera.quaternion);
+    bezel.material.color.set(col).multiplyScalar(1.7);
+    icon.position.set(0,0,.062).applyQuaternion(camera.quaternion);
+    icon.quaternion.copy(camera.quaternion);
+    if (!reducedMotion) icon.rotateZ(Math.sin(clock * 2.4 + p.x) * .1);
+    icon.scale.set(.621, .621, 1);
     halo.material.color.set(col); halo.material.opacity = .45 + Math.sin(clock * 6) * .15;
     pad.material.color.set(col); pad.material.opacity = .5;
     pad.position.set(wx(p.x), .014, wz(p.y));
@@ -823,11 +654,12 @@ function updateWarnings() {
   for (const [w, v] of syncPool(game.wallWarnings ?? [], stores.warnings, makeWarning, o => o.x + ',' + o.y)) {
     const p = clamp(1 - w.delay / (w.maxDelay ?? 1.5));
     v.decal.visible = true;
-    v.decal.position.set(wx(w.x), .016, wz(w.y));
+    v.decal.position.set(wx(w.x), game.grid[w.y][w.x] >= 2 ? .81 : .016, wz(w.y));
     v.decal.material.opacity = .45 + p * .35 + Math.sin(clock * 14) * .15;
     // The steel drops in over the last fifth of the warning and slams onto the floor as the ring closes.
     const fall = clamp((p - .82) / .18);
     v.ghost.visible = fall > 0;
+    v.ghost.geometry=kit[builtTheme+'Block'];
     v.ghost.material = mats.ghost;
     v.ghost.position.set(wx(w.x), 2.2 * (1 - fall * fall), wz(w.y));
   }
@@ -929,8 +761,8 @@ function updateParticles(dt) {
 export function popup(text, x, y, color = '#fff0b6') {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const k = c.getContext('2d');
-  k.font = 'bold 38px monospace'; k.textAlign = 'center'; k.textBaseline = 'middle';
-  k.lineWidth = 8; k.strokeStyle = '#1a0f06'; k.strokeText(text, 128, 32);
+  k.font = '39px Lilita, sans-serif'; k.textAlign = 'center'; k.textBaseline = 'middle';
+  k.lineWidth = 9; k.lineJoin = 'round'; k.strokeStyle = '#101833'; k.strokeText(text, 128, 32);
   k.fillStyle = color; k.fillText(text, 128, 32);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, toneMapped: false }));
@@ -1004,7 +836,8 @@ let camMode = 'follow';
 try { const saved = localStorage.getItem('bungerman3d-camera'); if (CAMERAS.includes(saved)) camMode = saved; } catch { }
 export const cameraMode = () => camMode;
 export function setCameraMode(m) { camMode = m; blend = 1; try { localStorage.setItem('bungerman3d-camera', m); } catch { } }
-let snap = true, blend = 0;
+let snap = true, blend = 0, width = 0, height = 0, offset = '';
+const stacked = matchMedia('(max-aspect-ratio: 9/10)');
 const look = new THREE.Vector3(), desired = new THREE.Vector3(), desiredLook = new THREE.Vector3(), target = new THREE.Vector3(), aim = new THREE.Vector3();
 // Clamp the follow point so the ground the camera sees stays within the board plus a slim margin of slab.
 // h/back: camera height and distance behind the aim point; ahead: how far past it the camera looks.
@@ -1029,28 +862,40 @@ function updateCamera(dt, attract) {
   const tk = snap ? 1 : 1 - Math.exp(-dt * 9);
   target.x += (wx(P.rx) - target.x) * tk; target.z += (wz(P.ry) - target.z) * tk; target.y = 0;
   if (attract) {
-    const a = clock * .08, fit = Math.max(1, 1.25 / aspect);
-    desired.set(Math.sin(a) * 16 * fit, 6.4 * fit, Math.cos(a) * 16 * fit); desiredLook.set(0, 2.6, 0);
+    // Use an off-centre projection instead of distorting the diorama with
+    // a sideways camera aim. A phone places the board above the controls.
+    const portrait = stacked.matches;
+    const a = -.444 + (reducedMotion ? 0 : Math.sin(clock*.158)*.095);
+    const distance = portrait ? Math.max(42.5,27.25/aspect) : Math.max(25.9,46.4/aspect);
+    const tilt = portrait ? .65 : .61;
+    const reach = Math.cos(tilt)*distance;
+    desired.set(Math.sin(a)*reach, Math.sin(tilt)*distance+1, Math.cos(a)*reach);
+    desiredLook.set(0,1,0);
+    if (!offset || offset!== (portrait?'portrait':'wide')) {
+      offset=portrait?'portrait':'wide';
+      camera.setViewOffset(width,height,portrait?0:-.194*width,(portrait?.3:.032)*height,width,height);
+    }
   } else if (camMode === 'arcade') {
-    const fit = aspect < 1 ? 1.2 / aspect : Math.max(1, 1.42 / aspect);
-    desired.set(0, 15.8 * fit, 10 * fit); desiredLook.set(0, 0, .55);
+    const fit = Math.max(1,(1.17+.22*clamp((aspect-.56)/.69))/aspect);
+    desired.set(0,16.66*fit,9.05*fit); desiredLook.set(0,.16,.32);
   } else if (camMode === 'follow') {
-    const fit = aspect < 1 ? Math.max(1, .78 / aspect) : Math.max(1, 1.05 / aspect); // portrait: closer, and pan sideways
-    clampAim(11.6 * fit, 6.9 * fit, .25);
-    desired.set(aim.x, 11.6 * fit, aim.z + 6.9 * fit); desiredLook.set(aim.x, 0, aim.z - .25);
+    const fit = aspect < 1 ? Math.max(1,.77/aspect) : Math.max(1,1.02/aspect);
+    clampAim(11.45*fit,6.84*fit,.25);
+    desired.set(aim.x,11.45*fit,aim.z+6.84*fit); desiredLook.set(aim.x,0,aim.z-.25);
   } else {
-    const fit = Math.max(1, .9 / aspect);
-    clampAim(6.6 * fit, 8.4 * fit, 1.4, true);
-    desired.set(aim.x, 6.8 * fit, aim.z + 8.4 * fit); desiredLook.set(aim.x, .2, aim.z - 1.4);
+    const fit = Math.max(1,.9/aspect);
+    clampAim(6.6*fit,8.4*fit,1.4,true);
+    desired.set(aim.x,6.8*fit,aim.z+8.4*fit); desiredLook.set(aim.x,.2,aim.z-1.4);
   }
-  // Rigid while playing; a short glide only when switching cameras or leaving the title orbit.
+  if (!attract && offset) { offset=''; camera.clearViewOffset(); }
+  // Keep tracking rigid while playing. Only camera switches use a short glide.
   blend = attract ? 1 : Math.max(0, blend - dt * 1.4);
   const glide = 1 - Math.exp(-dt * (attract ? 2 : 5));
-  const k = snap ? 1 : 1 - (1 - glide) * Math.min(1, blend * 1.5); // eases from the glide into the rigid follow, no end snap
+  const k = snap || reducedMotion ? 1 : 1 - (1 - glide) * Math.min(1, blend * 1.5); // eases from the glide into the rigid follow, no end snap
   camera.position.lerp(desired, k); look.lerp(desiredLook, k);
   camera.lookAt(look);
   // Fog starts past the board however far back the camera sits (tall phone screens pull it a long way out).
-  if (scene.fog) { const d = camera.position.length(); scene.fog.near = Math.max(34, d + 6); scene.fog.far = Math.max(95, d + 70); }
+  if (scene.fog) { scene.fog.near = camera.position.distanceTo(look) + 4.7; scene.fog.far = scene.fog.near + WORLD[builtTheme].fogDepth; }
   // Shake: a small, smooth wobble that fades fast, never a per-frame jitter.
   if (shake > .002 && !reducedMotion) {
     const t = clock;
@@ -1069,6 +914,7 @@ export function setGame(g) {
   popups.length = 0; shake = 0;
 }
 export function resize(w, h) {
+  width=w; height=h; offset=''; camera.clearViewOffset();
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
   bloom.resolution.set(w / 2, h / 2);
@@ -1083,14 +929,11 @@ export function render(dt, { attract = false, live = true } = {}) {
   else syncCells(true);
   animateCells(dt);
   updateCamera(dt, attract);
-  camera.getWorldDirection(camFwd);
-  const cosPitch = Math.sqrt(Math.max(0, 1 - camFwd.y * camFwd.y));
-  const stretch = 1 + (1 / Math.max(cosPitch, .5) - 1) * .8;
   updateWorld(dt);
-  updateActors(dt, stretch, live);
+  updateActors(dt, live);
   updateBombs(dt);
   updateRockets(dt);
-  updatePickups(stretch);
+  updatePickups();
   updateWarnings();
   updateFlames();
   updateParticles(dt);
@@ -1099,22 +942,22 @@ export function render(dt, { attract = false, live = true } = {}) {
 
 // Menu portraits: each model posed three-quarter on, rendered once by a small offscreen renderer.
 export function portraits(canvases) {
-  const W = 176, H = 200;
+  const W = 256, H = 272;
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   r.setSize(W, H, false);
   r.outputColorSpace = THREE.SRGBColorSpace;
   r.toneMapping = THREE.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.15;
   const ps = new THREE.Scene();
-  ps.add(new THREE.HemisphereLight('#f4f0ff', '#5a4a3a', 1.5));
+  ps.add(new THREE.HemisphereLight('#f4f0ff', '#ffdaa7', 1.93));
   const key = new THREE.DirectionalLight('#fff0d8', 2.6); key.position.set(2, 4, 5); ps.add(key);
-  const rim = new THREE.DirectionalLight('#9cc8ff', 1.6); rim.position.set(-4, 3, -3); ps.add(rim);
+  const rim = new THREE.DirectionalLight('#a5ebff', 2.9); rim.position.set(-4, 3, -3); ps.add(rim);
   const cam = new THREE.PerspectiveCamera(24, W / H, .1, 50);
-  cam.position.set(1.2, 1.15, 3.6); cam.lookAt(0, .72, 0);
+  cam.position.set(.61, 1.21, 2.73); cam.lookAt(0, 1.022, 0);
   for (const [id, c] of Object.entries(canvases)) {
     const rig = buildCharacter(id);
     pose(rig, { action: 'idle', clock: 0, walk: 0, plant: 0, hit: 0, death: 0, inv: 0, dt: 0 });
-    rig.root.rotation.y = .38;
+    rig.root.rotation.y = .56;
     ps.add(rig.root);
     r.render(ps, cam);
     const k = c.getContext('2d');

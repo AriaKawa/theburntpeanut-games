@@ -4,84 +4,123 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<meta name="theme-color" content="#14110f">
-<meta name="description" content="BUNGERMAN 3D. The peanut arcade showdown, now in three dimensions.">
-<title>BUNGERMAN 3D</title>
-<link rel="stylesheet" href="style.css?v=20261213j">
+<meta name="theme-color" content="#0b1942">
+<meta name="description" content="Bungerman 3D. Pick a fighter, choose an arena and outlast your rivals across three arcade rounds.">
+<title>Bungerman 3D</title>
+<link rel="icon" href="assets/art/star.svg" type="image/svg+xml">
+<link rel="preload" href="assets/art/LilitaOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css?v=20261213-islands">
 </head>
-<body class="menu-up">
+<body class="menu-up loading">
+<svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+  <symbol id="audio" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+  <symbol id="note" viewBox="0 0 24 24"><path d="M8 17V6l12-3v12M8 9l12-3"/><g fill="currentColor"><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></g></symbol>
+  <symbol id="cam" viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="m15 11 7-4v10l-7-4z" fill="currentColor"/></symbol>
+  <symbol id="trophy" viewBox="0 0 24 24"><path d="M6 4h12v4c0 5-3 7-6 7s-6-2-6-7Z" fill="currentColor"/><path d="M6 6H2q0 6 6 6m10-6h4q0 6-6 6m-4 3v5m-4 0h8"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.5"/><path d="M10 2h4m-2 7v5l3 1"/></symbol>
+  <symbol id="pause-bars" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5"/></symbol>
+  <symbol id="go" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4.5Q6 2 8.3 3.3l12 7.2Q22 12 20.3 13.5l-12 7.2Q6 22 6 19.5Z"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path stroke-width="4" d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+</svg>
 <main class="screen" aria-label="Bungerman 3D game">
-  <canvas id="game" tabindex="0" aria-label="Game arena. Move with WASD or arrow keys. Space plants a bomb, two at a time. E fires an RPG. Escape pauses. C changes camera. Touch: drag to move, tap to plant."></canvas>
+  <canvas id="game" tabindex="0" aria-label="Game arena. Move with WASD or arrows. Space plants a bomb. E fires an RPG. Escape pauses. C changes camera. Touch and drag to move. Tap to plant."></canvas>
   <div id="hit-feedback" aria-hidden="true"></div>
 
   <header class="topbar">
-    <a id="game-back" class="game-back" href="../" aria-label="Back to games"><span aria-hidden="true">◀</span> BACK</a>
-    <div class="stat"><span class="label">SCORE</span><output id="score">00000</output></div>
-    <div class="stat"><span class="label">ROUND</span><output id="round">1/3</output></div>
-    <div class="logo"><img src="assets/logo.webp" alt="BUNGERMAN"><span class="badge">3D</span></div>
-    <div class="stat time"><span class="label">TIME</span><output id="timer">75</output></div>
-    <div class="stat"><span class="label">RIVALS</span><div id="rivals" aria-label="Rivals left"></div></div>
-    <div class="stat right"><span class="label">BEST</span><output id="best">00000</output></div>
-    <button id="fullscreen" class="round-button" aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>
+    <a id="game-back" class="tool back" href="../" aria-label="Back to games"><svg><use href="#arrow"/></svg><span>Back</span></a>
+    <div class="stats">
+      <div class="stat"><span class="label">Score</span><output id="score">00000</output></div>
+      <div class="stat"><span class="label">Round</span><output id="round">1/3</output></div>
+      <div class="time"><svg><use href="#clock"/></svg><output id="timer" aria-label="Seconds left">75</output></div>
+      <div class="stat"><span class="label">Rivals</span><div id="rivals" aria-label="Rivals left"></div></div>
+      <div class="stat record"><span class="label"><svg><use href="#trophy"/></svg>Best</span><output id="best">00000</output></div>
+    </div>
+    <button id="pause" class="tool" aria-label="Pause" disabled><svg><use href="#pause-bars"/></svg></button>
   </header>
 
   <div id="toast" role="status" aria-live="polite"></div>
-
-  <!-- Character and map select -->
-  <section id="menu" class="overlay" aria-label="Choose character and map">
-    <div class="title"><img src="assets/logo.webp" alt="BUNGERMAN"><span class="badge">3D</span></div>
-    <div class="roster" role="group" aria-label="Choose character">
-      <button class="character selected" data-character="peanut" aria-pressed="true"><canvas width="176" height="200" aria-hidden="true"></canvas><span>PEANUT</span></button>
-      <button class="character" data-character="hutch" aria-pressed="false"><canvas width="176" height="200" aria-hidden="true"></canvas><span>HUTCH</span></button>
-      <button class="character" data-character="ninja" aria-pressed="false"><canvas width="176" height="200" aria-hidden="true"></canvas><span>NINJA</span></button>
-      <button class="character" data-character="tpain" aria-pressed="false"><canvas width="176" height="200" aria-hidden="true"></canvas><span>T-PAIN</span></button>
+  <section id="menu" aria-label="Match setup">
+    <div class="panel" aria-hidden="true"></div>
+    <div class="choose">
+      <h1 class="title"><img src="assets/logo.webp" alt="Bungerman"><span>3D</span></h1>
+      <div class="choices">
+        <h2 id="fighters">Choose your fighter</h2>
+        <div class="roster" role="group" aria-labelledby="fighters">
+          <button class="character selected" data-character="peanut" aria-pressed="true"><canvas width="256" height="272" aria-hidden="true"></canvas><span>Peanut</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character" data-character="hutch" aria-pressed="false"><canvas width="256" height="272" aria-hidden="true"></canvas><span>Hutch</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character" data-character="ninja" aria-pressed="false"><canvas width="256" height="272" aria-hidden="true"></canvas><span>Ninja</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character" data-character="tpain" aria-pressed="false"><canvas width="256" height="272" aria-hidden="true"></canvas><span>T-Pain</span><i><svg><use href="#check"/></svg></i></button>
+        </div>
+        <h2 id="arenas">Choose arena</h2>
+        <div class="maps" role="group" aria-labelledby="arenas">
+          <button class="map selected" data-map="garden" aria-pressed="true"><img src="assets/art/garden.webp" alt=""><span>Garden</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="map" data-map="foundry" aria-pressed="false"><img src="assets/art/foundry.webp" alt=""><span>Foundry</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="map" data-map="neon" aria-pressed="false"><img src="assets/art/neon.webp" alt=""><span>Neon</span><i><svg><use href="#check"/></svg></i></button>
+        </div>
+        <button id="play" class="big-button"><svg><use href="#go"/></svg>Play</button>
+        <button id="help" class="guide-button" aria-haspopup="dialog"><svg><use href="#book"/></svg>How to play</button>
+      </div>
     </div>
-    <div class="maps" role="group" aria-label="Choose map">
-      <button class="map selected" data-map="garden" aria-pressed="true">GARDEN</button>
-      <button class="map" data-map="foundry" aria-pressed="false">FOUNDRY</button>
-      <button class="map" data-map="neon" aria-pressed="false">NEON</button>
-    </div>
-    <div class="drops" aria-label="Drops">
-      <p><img src="assets/rpg-pixel.webp" alt=""><strong>RPG</strong> E fires a missile down the lane.</p>
-      <p><img src="assets/range-pixel.webp" alt=""><strong>Viagra</strong> +1 bomb range.</p>
-      <p><img src="assets/speed-pixel.webp" alt=""><strong>Voodoo Ranger</strong> 30% faster for 10 s.</p>
-    </div>
-    <button id="play" class="big-button">PLAY <span aria-hidden="true">▶</span></button>
-    <p class="hint">WASD / arrows move · Space bomb · E RPG · C camera · Esc pause</p>
+    <p class="notice">Unofficial fan-made preview · Not affiliated with or endorsed by anyone pictured.</p>
   </section>
 
-  <!-- Pause / round clear / win / loss -->
   <section id="state" class="overlay" hidden aria-live="assertive">
-    <img id="state-art" src="assets/paused.webp" alt="">
-    <h1 id="state-title">PAUSED</h1>
-    <p id="state-score"></p>
-    <button id="state-go" class="big-button">RESUME</button>
-    <button id="state-menu" class="small-button">CHARACTERS</button>
+    <div class="box">
+      <img id="state-art" src="assets/paused.webp" alt="">
+      <h1 id="state-title">Paused</h1>
+      <p id="state-score"></p>
+      <button id="state-go" class="big-button">Resume</button>
+      <button id="state-menu" class="guide-button">Change fighter</button>
+    </div>
   </section>
 
   <footer class="bottombar">
     <div class="loadout" aria-label="Your power-ups">
-      <span class="chip" id="chip-range" title="Bomb range"><img src="assets/range-pixel.webp" alt=""><b id="range">2</b></span>
+      <span class="chip" id="chip-range" title="Bomb range"><img src="assets/range-pixel.webp" alt="Range"><b id="range">2</b></span>
       <button class="chip" id="chip-rpg" title="Fire RPG · E" aria-label="Fire RPG"><img src="assets/rpg-pixel.webp" alt=""><b id="ammo">0</b></button>
-      <span class="chip" id="chip-speed" title="Speed boost"><img src="assets/speed-pixel.webp" alt=""><b id="speed">–</b></span>
-      <span class="chip" title="Active bombs"><i class="bomb-dot"></i><i class="bomb-dot" id="bomb2"></i></span>
+      <span class="chip" id="chip-speed" title="Speed boost"><img src="assets/speed-pixel.webp" alt="Speed"><b id="speed">–</b></span>
+      <span class="chip" title="Bombs available" id="capacity"><i class="bomb-dot"></i><i class="bomb-dot"></i></span>
     </div>
     <div class="controls">
-      <label>CAMERA <select id="camera-select"><option value="follow">Follow</option><option value="arcade">Arcade</option><option value="low">Low</option></select></label>
-      <button id="music" class="round-button" aria-label="Mute music" aria-pressed="true" title="Music">♪</button>
-      <button id="sound" class="round-button" aria-label="Mute sound effects" aria-pressed="true" title="Sound effects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-      <button id="pause" class="round-button" aria-label="Pause" disabled>Ⅱ</button>
+      <label class="tool camera" title="Camera · C"><svg><use href="#cam"/></svg>
+        <select id="camera-select" aria-label="Camera"><option value="follow">Follow</option><option value="arcade">Arcade</option><option value="low">Low</option></select>
+      </label>
+      <button id="music" class="tool" aria-label="Mute music" aria-pressed="true" title="Music · M"><svg><use href="#note"/></svg></button>
+      <button id="sound" class="tool" aria-label="Mute sound effects" aria-pressed="true" title="Sound effects"><svg><use href="#audio"/></svg></button>
+      <button id="fullscreen" class="tool" aria-label="Enter fullscreen" title="Fullscreen"><svg><use href="#expand"/></svg></button>
     </div>
-    <p class="notice">Unofficial fan-made preview · Not affiliated with or endorsed by anyone pictured.</p>
   </footer>
-
   <div class="touch-buttons" aria-label="Touch actions">
     <button id="touch-rpg" aria-label="Fire RPG"><img src="assets/rpg-pixel.webp" alt=""></button>
-    <button id="touch-bomb" aria-label="Plant bomb">BOMB</button>
+    <button id="touch-bomb" aria-label="Plant bomb">Bomb</button>
   </div>
   <div id="stick" aria-hidden="true"><i></i></div>
+  <dialog id="instructions" class="box" aria-labelledby="guide-title">
+    <h1 id="guide-title">How to play</h1>
+    <p>Outlast your rivals for three rounds. One hit ends your run. Watch for closing walls in the last 25 seconds.</p>
+    <div class="keys">
+      <span>Move</span><b>WASD / Arrows</b><span>Plant a bomb</span><b>Space</b>
+      <span>Fire RPG</span><b>E</b><span>Change camera</span><b>C</b><span>Pause</span><b>Esc</b>
+    </div>
+    <p class="touch-tip">Drag to move. Tap to plant or use the Bomb button. Tap the RPG button to fire.</p>
+    <p>Place up to two bombs at once. Wooden crates break in one hit. Metal straps take two.</p>
+    <div class="drops">
+      <p><img src="assets/rpg-pixel.webp" alt=""><strong>RPG</strong> Three shots</p>
+      <p><img src="assets/range-pixel.webp" alt=""><strong>Viagra</strong> +1 blast range</p>
+      <p><img src="assets/speed-pixel.webp" alt=""><strong>Voodoo Ranger</strong> +30% speed for 10s</p>
+    </div>
+    <form method="dialog"><button class="big-button">Got it</button></form>
+  </dialog>
+  <div id="loading" class="overlay" role="status">
+    <img src="assets/logo.webp" alt="Bungerman 3D">
+    <span>Loading arena…</span>
+    <button class="big-button" hidden>Reload</button>
+  </div>
 </main>
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=20261213j"}}</script>
-<script type="module" src="src/main.js?v=20261213j"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=20261213-islands"}}</script>
+<script type="module" src="src/main.js?v=20261213-islands"></script>
 </body>
 </html>
