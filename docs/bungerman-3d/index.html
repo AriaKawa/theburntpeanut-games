@@ -9,7 +9,7 @@
 <title>Bungerman 3D</title>
 <link rel="icon" href="assets/art/star.svg" type="image/svg+xml">
 <link rel="preload" href="assets/art/LilitaOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="style.css?v=20261213-islands">
+<link rel="stylesheet" href="style.css?v=20261213-paper">
 </head>
 <body class="menu-up loading">
 <svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -44,15 +44,20 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <section id="menu" aria-label="Match setup">
     <div class="panel" aria-hidden="true"></div>
+    <div class="feature" aria-hidden="true">
+      <div class="sunburst"></div>
+      <img id="cutout" src="assets/art/peanut-print.svg" alt="">
+      <div class="ribbon"><b>P1</b><span id="hero-name">Peanut</span></div>
+    </div>
     <div class="choose">
       <h1 class="title"><img src="assets/logo.webp" alt="Bungerman"><span>3D</span></h1>
       <div class="choices">
         <h2 id="fighters">Choose your fighter</h2>
         <div class="roster" role="group" aria-labelledby="fighters">
-          <button class="character selected" data-character="peanut" aria-pressed="true"><canvas width="256" height="272" aria-hidden="true"></canvas><span>Peanut</span><i><svg><use href="#check"/></svg></i></button>
-          <button class="character" data-character="hutch" aria-pressed="false"><canvas width="256" height="272" aria-hidden="true"></canvas><span>Hutch</span><i><svg><use href="#check"/></svg></i></button>
-          <button class="character" data-character="ninja" aria-pressed="false"><canvas width="256" height="272" aria-hidden="true"></canvas><span>Ninja</span><i><svg><use href="#check"/></svg></i></button>
-          <button class="character" data-character="tpain" aria-pressed="false"><canvas width="256" height="272" aria-hidden="true"></canvas><span>T-Pain</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character selected" data-character="peanut" aria-pressed="true"><picture class="sticker" aria-hidden="true"><img src="assets/art/peanut-print.svg" alt=""></picture><span>Peanut</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character" data-character="hutch" aria-pressed="false"><picture class="sticker" aria-hidden="true"><img src="assets/art/hutch-print.svg" alt=""></picture><span>Hutch</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character" data-character="ninja" aria-pressed="false"><picture class="sticker" aria-hidden="true"><img src="assets/art/ninja-print.svg" alt=""></picture><span>Ninja</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character" data-character="tpain" aria-pressed="false"><picture class="sticker" aria-hidden="true"><img src="assets/art/tpain-print.svg" alt=""></picture><span>T-Pain</span><i><svg><use href="#check"/></svg></i></button>
         </div>
         <h2 id="arenas">Choose arena</h2>
         <div class="maps" role="group" aria-labelledby="arenas">
@@ -69,7 +74,11 @@
 
   <section id="state" class="overlay" hidden aria-live="assertive">
     <div class="box">
-      <img id="state-art" src="assets/paused.webp" alt="">
+      <div class="medallion" aria-hidden="true">
+        <div class="sunburst"></div>
+        <img id="state-art" src="assets/art/peanut-print.svg" alt="">
+        <svg><use href="#trophy"/></svg>
+      </div>
       <h1 id="state-title">Paused</h1>
       <p id="state-score"></p>
       <button id="state-go" class="big-button">Resume</button>
@@ -120,7 +129,7 @@
     <button class="big-button" hidden>Reload</button>
   </div>
 </main>
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=20261213-islands"}}</script>
-<script type="module" src="src/main.js?v=20261213-islands"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=20261213-paper"}}</script>
+<script type="module" src="src/main.js?v=20261213-paper"></script>
 </body>
 </html>

@@ -1,12 +1,12 @@
 // Bungerman 3D • instanced Blender scenery and the original arcade rules.
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261213-islands';
-import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261213-islands';
-import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261213-islands';
-import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261213-islands';
-import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261213-islands';
-import { buildCharacter, pose } from './models.js?v=20261213-islands';
-import { loadKit, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261213-islands';
+import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261213-paper';
+import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261213-paper';
+import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261213-paper';
+import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261213-paper';
+import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261213-paper';
+import { PaperFighter, loadPaper, paperHeight } from './paper.js?v=20261213-paper';
+import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261213-paper';
 
 const wx = x => x - (COLS - 1) / 2, wz = y => y - (ROWS - 1) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -65,9 +65,60 @@ export function adapt(dt, active) {
 const pools = { fire: [], glow: [], smoke: [], spark: [], debris: [], scorch: [], ring: [], flash: [] };
 const views = { actors: [], bombs: [], rockets: [], pickups: [], warnings: [] };
 const popups = [];
-let planeGeo, debrisGeo, marker;
+let planeGeo, debrisGeo, marker, aboveTag, sideTag;
 
-export { loadKit };
+// The terrain and the cutouts share a depth contour. Lay the ink just
+// outside the nearer surface to retain the fine cream border of each print.
+// Pigment and grain are combined with the usual display pass, no extra blit.
+class IllustratedOutput extends OutputPass {
+  constructor(view) {
+    super();
+    this.needsSwap = false;
+    const u = this.uniforms;
+    u.paperDepth = { value:null };
+    u.inkRange = { value:new THREE.Vector2() };
+    u.stepUV = { value:new THREE.Vector2() };
+    u.clipRange = { value:new THREE.Vector2(view.near,view.far) };
+    this.material.fragmentShader = this.material.fragmentShader
+      .replace('void main() {', `
+        uniform highp sampler2D paperDepth;
+        uniform vec2 stepUV;
+        uniform vec2 clipRange;
+        uniform vec2 inkRange;
+        float zAt(vec2 uv) {
+          float d = texture2D(paperDepth,uv).x;
+          return clipRange.x * clipRange.y / mix(clipRange.y,clipRange.x,d);
+        }
+        void main() {`)
+      .replace(/}\s*$/, `
+        float center = zAt(vUv);
+        vec2 h = vec2(stepUV.x,0.), v = vec2(0.,stepUV.y);
+        vec4 nearby = vec4(zAt(vUv-h),zAt(vUv+h),zAt(vUv+v),zAt(vUv-v));
+        vec4 lines = smoothstep(vec4(.125),vec4(.48),vec4(center)-nearby);
+        float ink = min(1.,dot(lines,vec4(.65)));
+        float nearZ = min(min(nearby.x,nearby.y),min(nearby.z,nearby.w));
+        ink *= 1. - smoothstep(inkRange.x,inkRange.y,nearZ);
+        float grain = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+        vec3 paint = gl_FragColor.rgb;
+        float grey = dot(paint,vec3(.23,.64,.13));
+        paint = mix(vec3(grey),paint,1.09);
+        paint = mix(paint,vec3(.107,.074,.178),ink*.64);
+        gl_FragColor.rgb = paint + grain*.022;
+      }`);
+  }
+  render(renderer,write,read,dt,mask) {
+    this.uniforms.paperDepth.value = read.depthTexture;
+    const front = scene.fog?.near ?? 20;
+    this.uniforms.inkRange.value.set(front,front+10);
+    const width = Math.max(1,Math.floor(read.height / 640 + .42));
+    this.uniforms.stepUV.value.set(width/read.width,width/read.height);
+    super.render(renderer,write,read,dt,mask);
+  }
+}
+
+export async function loadKit() {
+  await Promise.all([loadIslands(),loadPaper()]);
+}
 export function init(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   ratio = baseRatio = Math.min(devicePixelRatio || 1, 1.55, Math.sqrt(3200000 / (innerWidth * innerHeight)));
@@ -86,7 +137,8 @@ export function init(canvas) {
   composer.addPass(new RenderPass(scene, camera));
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .38, .4, 1.6);
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  composer.readBuffer.depthTexture = new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
+  composer.addPass(new IllustratedOutput(camera));
 
   glowTex = radial([[0, 'rgba(255,255,255,.95)'], [.35, 'rgba(255,255,255,.35)'], [1, 'rgba(255,255,255,0)']]);
   fireTex = radial([[0, '#fffbe2'], [.18, '#fff1a0'], [.38, '#ffc23a'], [.6, 'rgba(255,110,24,.75)'], [.82, 'rgba(210,50,10,.25)'], [1, 'rgba(160,20,0,0)']]);
@@ -177,18 +229,26 @@ export function init(canvas) {
   for (let i = 0; i < 6; i++) views.actors.push(new ActorView());
 
   // Player marker remains legible in both the wide and close cameras.
-  marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(160,136,c=>{
+  const playerTag = side => canvasTex(160,136,c=>{
     c.strokeStyle='#111733'; c.lineWidth=12; c.lineJoin='round';
     const gold=c.createLinearGradient(0,8,0,107);
     gold.addColorStop(0,'#fffa8b'); gold.addColorStop(1,'#ffac09');
     c.fillStyle=gold;
-    c.beginPath(); c.moveTo(31,11); c.lineTo(129,11); c.quadraticCurveTo(148,11,148,32);
+    const left = side ? 32 : 12;
+    if (side) c.translate(0,15);
+    c.beginPath(); c.moveTo(left+19,11); c.lineTo(129,11); c.quadraticCurveTo(148,11,148,32);
     c.lineTo(148,74); c.quadraticCurveTo(148,94,129,94);
-    c.lineTo(103,94); c.lineTo(80,123); c.lineTo(57,94); c.lineTo(31,94); c.quadraticCurveTo(12,94,12,74);
-    c.lineTo(12,32); c.quadraticCurveTo(12,11,31,11); c.stroke(); c.fill();
+    if (!side) { c.lineTo(103,94); c.lineTo(80,123); c.lineTo(57,94); }
+    c.lineTo(left+19,94); c.quadraticCurveTo(left,94,left,74);
+    if (side) { c.lineTo(left,72); c.lineTo(9,53); c.lineTo(left,34); }
+    c.lineTo(left,32); c.quadraticCurveTo(left,11,left+19,11); c.stroke(); c.fill();
     c.fillStyle='#151538'; c.font='75px Lilita, sans-serif'; c.textAlign='center';
-    c.fillText('P1',80,79);
-  }), depthTest:false, depthWrite:false, transparent:true, toneMapped:false }));
+    c.fillText('P1',side ? 90 : 80,79);
+  });
+  aboveTag=playerTag(false); sideTag=playerTag(true);
+  marker = new THREE.Sprite(new THREE.SpriteMaterial({
+    map:aboveTag, depthFunc:THREE.AlwaysDepth, depthWrite:true, alphaTest:.35, transparent:true, toneMapped:false
+  }));
   marker.renderOrder=9;
   scene.add(marker);
 }
@@ -409,72 +469,39 @@ function updateWorld(dt) {
   scenery(reducedMotion ? 0 : clock,scene.fog,camera);
 }
 
-// ---------- actors: jointed 3D models (src/models.js) ----------
-// Texture UVs stay identical at a smaller tessellation. Portraits still use
-// the full-resolution geometry. The play camera sees each detail at a few pixels.
-const compact = new WeakMap();
-function optimizeRig(root) {
-  const coarse=matchMedia('(pointer: coarse)').matches;
-  root.traverse(o=>{
-    if (!o.isMesh) return;
-    const g=o.geometry;
-    if (g.type!=='SphereGeometry') return;
-    const p=g.parameters;
-    if (p.widthSegments<28 || p.heightSegments<18) return;
-    if (!compact.has(g)) {
-      compact.set(g,new THREE.SphereGeometry(p.radius,coarse?16:24,coarse?11:16,
-        p.phiStart,p.phiLength,p.thetaStart,p.thetaLength));
-    }
-    o.geometry=compact.get(g);
-  });
-}
+// ---------- printed characters ----------
 class ActorView {
   constructor() {
-    // holder (tile position, leans back toward a high camera) → turn (facing) → the model
-    this.holder = new THREE.Group(); this.turn = new THREE.Group(); this.holder.add(this.turn);
-    this.rigs = {}; this.rig = null;
+    this.print = new PaperFighter();
     this.shadow = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
     this.shadow.rotation.x = -Math.PI / 2;
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(.3, .38, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(.32, .395, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.boost = new THREE.Mesh(new THREE.RingGeometry(.42, .5, 48), new THREE.MeshBasicMaterial({ color: '#8cffaa', transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide }));
     this.boost.rotation.x = -Math.PI / 2;
-    scene.add(this.holder, this.shadow, this.ring, this.boost);
+    scene.add(this.print, this.shadow, this.ring, this.boost);
     this.hide();
   }
-  hide() { this.holder.visible = this.shadow.visible = this.ring.visible = this.boost.visible = false; }
-  use(char) {
-    if (this.rig?.id !== char) {
-      if (this.rig) this.rig.root.visible = false;
-      this.rig = this.rigs[char] ??= buildCharacter(char);
-      if (!this.rig.root.parent) { optimizeRig(this.rig.root); this.turn.add(this.rig.root); }
-      this.rig.root.visible = true;
-    }
-    return this.rig;
-  }
+  hide() { this.print.visible = this.shadow.visible = this.ring.visible = this.boost.visible = false; }
 }
 
 const anim = new WeakMap();
-const YAW = { down: 0, right: Math.PI / 2, up: Math.PI, left: -Math.PI / 2 };
 function stateFor(e) {
   let st = anim.get(e);
-  if (!st) anim.set(e, st = { x: e.rx, y: e.ry, walk: 0, still: 1, plant: 0, hit: 0, death: 0, yaw: YAW[e.dir] ?? 0 });
+  if (!st) anim.set(e, st = { x: e.rx, y: e.ry, walk: 0, still: 1, plant: 0, hit: 0, death: 0, perch: 0 });
   return st;
 }
-const camFwd = new THREE.Vector3(), screenUp = new THREE.Vector3();
+const screenUp = new THREE.Vector3(), screenRight = new THREE.Vector3(), projected = new THREE.Vector3();
 
 function updateActors(dt, live) {
   const actors = [game.player, ...game.bots];
-  // From a steep camera the models lean back, away from it, so their faces turn up toward the lens.
-  camera.getWorldDirection(camFwd);
-  const lean = clamp((Math.asin(clamp(-camFwd.y, -1, 1)) - .35) * .55, 0, .38);
   views.actors.forEach((v, i) => {
     const e = actors[i];
     if (!e) { v.hide(); return; }
     const st = stateFor(e);
     if (live) {
       const d = Math.hypot(e.rx - st.x, e.ry - st.y);
-      st.walk += d * TAU * .32;
+      st.walk += d * TAU * .425;
       // Stay in the walk cycle through the instant between tiles; only stand still after a real stop.
       const travelling = d > .001 || Math.hypot(e.x - e.rx, e.y - e.ry) > .02;
       st.still = travelling ? 0 : st.still + dt;
@@ -482,24 +509,23 @@ function updateActors(dt, live) {
       st.plant = Math.max(0, st.plant - dt);
       st.hit = Math.max(0, st.hit - dt);
       if (!e.alive) st.death += dt;
+      // Make room for a newly placed hazard at the standee's feet. Use
+      // the displayed position so walking off the tile releases it smoothly.
+      let overlap = 0;
+      for (const b of game.bombs) {
+        const d2 = (e.rx-b.x)**2 + (e.ry-b.y)**2;
+        overlap = Math.max(overlap, 1-d2/.54);
+      }
+      st.perch += (.58*overlap-st.perch)*(reducedMotion ? 1 : 1-Math.exp(-28*dt));
     }
     if (!e.alive && st.death > .8) { v.hide(); return; }
     const x = wx(e.rx), z = wz(e.ry);
-    const walking = st.still < .12;
-    const action = !e.alive ? 'death' : game.status === 'won' || (game.status === 'roundWon' && e === game.player) ? 'victory' : st.plant > 0 ? 'plant' : walking ? 'walk' : 'idle';
-    // Turn smoothly toward the grid direction along the shortest way round.
-    const want = YAW[e.dir] ?? 0;
-    let dy = ((want - st.yaw) % TAU + TAU * 1.5) % TAU - Math.PI;
-    if (live) st.yaw += dy * (1 - Math.exp(-dt * 16));
-    const rig = v.use(e.character);
-    pose(rig, { action, clock: clock + i * 1.37, walk: st.walk * 2.3, plant: 1 - st.plant / .34, hit: st.hit / .42, death: action === 'death' ? st.death / .75 : 0, inv: 0, dt: live ? dt : 0 });
-    v.holder.visible = v.shadow.visible = true;
-    v.holder.position.set(x, 0, z);
-    v.holder.rotation.x = -lean;
-    v.turn.rotation.y = st.yaw;
-    const bob = rig.body.position.y - rig.lift, alpha = action === 'death' ? 1 - clamp(st.death / .75) : 1;
-    v.shadow.position.set(x, .012, z); v.shadow.scale.set(.62 - bob, .5 - bob, 1);
-    v.shadow.material.opacity = alpha * .4;
+    const alpha = e.alive ? 1 : 1 - clamp(st.death / .75);
+    const celebrate = e.alive && e === game.player && (game.status === 'won' || game.status === 'roundWon');
+    v.print.show(camera, e, st, x, z, clock + i * 1.37, live ? dt : 0, reducedMotion, celebrate, alpha);
+    v.shadow.visible = true;
+    v.shadow.position.set(x,.012,z); v.shadow.scale.set(.88,.49,1);
+    v.shadow.material.opacity = alpha * .91;
     v.ring.visible = e.alive;
     v.ring.position.set(x, .015, z);
     v.ring.material.color.set(e === game.player ? '#ffcf4a' : CAST[e.character]?.color ?? '#fff').multiplyScalar(e === game.player ? 2.2 : 1);
@@ -517,10 +543,19 @@ function updateActors(dt, live) {
   marker.visible = P.alive && game.status !== 'ready';
   // Offset in the camera's up direction. A world-Y offset would make the
   // tag drift sideways at the edges of a perspective view.
-  marker.position.set(wx(P.rx), 1.26*Math.cos(lean), wz(P.ry)-1.26*Math.sin(lean));
-  const span=clamp(camera.position.distanceTo(marker.position)*16/height,.54,.87);
+  marker.position.set(wx(P.rx), .08, wz(P.ry));
+  const span=clamp(camera.position.distanceTo(marker.position)*16/height,.53,.88);
   screenUp.setFromMatrixColumn(camera.matrixWorld,1);
-  marker.position.addScaledVector(screenUp,.31+span*.49+(reducedMotion?0:Math.sin(clock*5)*.042));
+  marker.position.addScaledVector(screenUp,stateFor(P).perch+paperHeight+.08+span*.47);
+  // Reserve the score strip at the top. Near it the pointer sits beside
+  // the head, even if a fighter is lifted by a prop on the top row.
+  projected.copy(marker.position).project(camera);
+  const side = projected.y > (height < 550 ? .66 : .75) && Math.abs(projected.x)<.71;
+  marker.material.map = side ? sideTag : aboveTag;
+  if (side) {
+    screenRight.setFromMatrixColumn(camera.matrixWorld,0);
+    marker.position.addScaledVector(screenUp,-.41-span*.48).addScaledVector(screenRight,.42+span*.51);
+  } else if (!reducedMotion) marker.position.addScaledVector(screenUp,Math.sin(clock*5)*.032);
   marker.scale.set(span,.85*span,1);
 }
 
@@ -866,14 +901,14 @@ function updateCamera(dt, attract) {
     // a sideways camera aim. A phone places the board above the controls.
     const portrait = stacked.matches;
     const a = -.444 + (reducedMotion ? 0 : Math.sin(clock*.158)*.095);
-    const distance = portrait ? Math.max(42.5,27.25/aspect) : Math.max(25.9,46.4/aspect);
+    const distance = portrait ? Math.max(42.5,27.25/aspect) : Math.max(27.3,49.25/aspect);
     const tilt = portrait ? .65 : .61;
     const reach = Math.cos(tilt)*distance;
     desired.set(Math.sin(a)*reach, Math.sin(tilt)*distance+1, Math.cos(a)*reach);
     desiredLook.set(0,1,0);
     if (!offset || offset!== (portrait?'portrait':'wide')) {
       offset=portrait?'portrait':'wide';
-      camera.setViewOffset(width,height,portrait?0:-.194*width,(portrait?.3:.032)*height,width,height);
+      camera.setViewOffset(width,height,portrait?0:-.221*width,(portrait?.3:.048)*height,width,height);
     }
   } else if (camMode === 'arcade') {
     const fit = Math.max(1,(1.17+.22*clamp((aspect-.56)/.69))/aspect);
@@ -938,34 +973,6 @@ export function render(dt, { attract = false, live = true } = {}) {
   updateFlames();
   updateParticles(dt);
   if (bloom.enabled) composer.render(); else renderer.render(scene, camera);
-}
-
-// Menu portraits: each model posed three-quarter on, rendered once by a small offscreen renderer.
-export function portraits(canvases) {
-  const W = 256, H = 272;
-  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  r.setSize(W, H, false);
-  r.outputColorSpace = THREE.SRGBColorSpace;
-  r.toneMapping = THREE.ACESFilmicToneMapping;
-  r.toneMappingExposure = 1.15;
-  const ps = new THREE.Scene();
-  ps.add(new THREE.HemisphereLight('#f4f0ff', '#ffdaa7', 1.93));
-  const key = new THREE.DirectionalLight('#fff0d8', 2.6); key.position.set(2, 4, 5); ps.add(key);
-  const rim = new THREE.DirectionalLight('#a5ebff', 2.9); rim.position.set(-4, 3, -3); ps.add(rim);
-  const cam = new THREE.PerspectiveCamera(24, W / H, .1, 50);
-  cam.position.set(.61, 1.21, 2.73); cam.lookAt(0, 1.022, 0);
-  for (const [id, c] of Object.entries(canvases)) {
-    const rig = buildCharacter(id);
-    pose(rig, { action: 'idle', clock: 0, walk: 0, plant: 0, hit: 0, death: 0, inv: 0, dt: 0 });
-    rig.root.rotation.y = .56;
-    ps.add(rig.root);
-    r.render(ps, cam);
-    const k = c.getContext('2d');
-    k.clearRect(0, 0, c.width, c.height);
-    k.drawImage(r.domElement, 0, 0, c.width, c.height);
-    ps.remove(rig.root);
-  }
-  r.dispose(); r.forceContextLoss();
 }
 
 // QA access to the live three.js objects.

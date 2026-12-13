@@ -1,8 +1,8 @@
 // Bungerman 3D: the 2D game's rules engine (engine.js, unchanged) driving a three.js arena.
-import { Game, CAST } from './engine.js?v=20261213-islands';
-import * as view from './scene.js?v=20261213-islands';
-import { ArcadeAudio } from './audio.js?v=20261213-islands';
-import { ArcadeMusic } from './music.js?v=20261213-islands';
+import { Game, CAST } from './engine.js?v=20261213-paper';
+import * as view from './scene.js?v=20261213-paper';
+import { ArcadeAudio } from './audio.js?v=20261213-paper';
+import { ArcadeMusic } from './music.js?v=20261213-paper';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game');
@@ -36,12 +36,11 @@ $('#music').onclick = () => { musicOn = !musicOn; music.setEnabled(musicOn); sto
 syncAudioButtons();
 
 // ---------- menu ----------
-function drawPortraits() {
-  const canvases = {};
-  for (const b of document.querySelectorAll('.character')) canvases[b.dataset.character] = b.querySelector('canvas');
-  view.portraits(canvases);
-}
+const prints = Object.fromEntries([...document.querySelectorAll('.character')].map(b =>
+  [b.dataset.character,b.querySelector('img').src]));
 function selectCharacter(id,refresh=true) {
+  $('#cutout').src = prints[id];
+  $('#hero-name').textContent = CAST[id].name;
   selected = id; store.set('bungerman3d-character', id);
   for (const b of document.querySelectorAll('.character')) { const on = b.dataset.character === id; b.classList.toggle('selected', on); b.setAttribute('aria-pressed', on); }
   if (refresh) preview();
@@ -93,17 +92,18 @@ $('#play').onclick = play;
 
 // ---------- pause / round states ----------
 const STATES = {
-  paused: { art: 'paused', title: 'PAUSED', go: 'RESUME' },
-  roundWon: { art: 'roundWon', title: 'CLEAR!', go: 'NEXT ROUND' },
-  won: { art: 'won', title: 'YOU WIN!', go: 'REPLAY' },
-  lost: { art: 'lost', title: 'COOKED.', go: 'RETRY' },
+  paused: { title: 'PAUSED', go: 'RESUME' },
+  roundWon: { title: 'CLEAR!', go: 'NEXT ROUND' },
+  won: { title: 'YOU WIN!', go: 'REPLAY' },
+  lost: { title: 'COOKED.', go: 'RETRY' },
 };
 let stateKind = null;
 function showState(kind) {
   resetInput();
   stateKind = kind; screen = kind === 'paused' ? 'paused' : 'state';
   const s = STATES[kind];
-  $('#state-art').src = 'assets/' + s.art + '.webp';
+  $('#state').dataset.kind = kind;
+  $('#state-art').src = prints[game.character];
   $('#state-title').textContent = s.title;
   $('#state-go').textContent = s.go;
   const reason = { timer: 'Time ran out', wall: 'Crushed by the closing walls', blast: 'Caught in a blast' }[game.damageReason];
@@ -240,7 +240,14 @@ function hud() {
   set('time', t, v => { $('#timer').textContent = v; $('#timer').classList.toggle('low', v <= 25); });
   const rivals = game.bots.map(b => b.character + (b.alive ? '' : '-out')).join();
   set('rivals', rivals, () => {
-    $('#rivals').replaceChildren(...game.bots.map(b => { const i = document.createElement('i'); i.style.color = CAST[b.character].color; i.title = CAST[b.character].name; if (!b.alive) i.className = 'out'; return i; }));
+    $('#rivals').replaceChildren(...game.bots.map(b => {
+      const item = document.createElement('i');
+      item.style.color = CAST[b.character].color;
+      item.style.backgroundImage = 'url("' + prints[b.character] + '")';
+      item.title = CAST[b.character].name + (b.alive ? '' : ' · Out');
+      if (!b.alive) item.className = 'out';
+      return item;
+    }));
     $('#rivals').setAttribute('aria-label', game.bots.filter(b => b.alive).length + ' rivals left');
   });
   set('range', game.bombRange(P), v => $('#range').textContent = v);
@@ -277,7 +284,6 @@ new ResizeObserver(() => {
 }).observe(screenEl);
 view.resize(screenEl.clientWidth, screenEl.clientHeight);
 selectCharacter(selected,false); selectMap(selectedMap,false);
-drawPortraits();
 showMenu();
 view.render(0,{attract:true,live:false});
 document.body.classList.remove('loading');
