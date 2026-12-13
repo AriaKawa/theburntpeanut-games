@@ -1,12 +1,13 @@
 // Bungerman 3D • instanced Blender scenery and the original arcade rules.
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261213-paper';
-import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261213-paper';
-import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261213-paper';
-import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261213-paper';
-import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261213-paper';
-import { PaperFighter, loadPaper, paperHeight } from './paper.js?v=20261213-paper';
-import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261213-paper';
+import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261213-motion';
+import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261213-motion';
+import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261213-motion';
+import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261213-motion';
+import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261213-motion';
+import { PaperFighter, loadPaper, printCast, paperHeight, unit, depthBias } from './print.js?v=20261213-motion';
+import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261213-motion';
+import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261213-motion';
 
 const wx = x => x - (COLS - 1) / 2, wz = y => y - (ROWS - 1) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -226,7 +227,7 @@ export function init(canvas) {
     const m = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb35a').multiplyScalar(1.4), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.life = 0; scene.add(m); pools.ring.push(m);
   }
-  for (let i = 0; i < 6; i++) views.actors.push(new ActorView());
+  for (let i = 0; i < 6; i++) views.actors.push(new ActorView(i));
 
   // Player marker remains legible in both the wide and close cameras.
   const playerTag = side => canvasTex(160,136,c=>{
@@ -470,12 +471,48 @@ function updateWorld(dt) {
 }
 
 // ---------- printed characters ----------
+// Both soles and the ambient occlusion under the body share one decal.
+function contactShadow(){
+  const material=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{
+      leftFoot:{value:new THREE.Vector3()},rightFoot:{value:new THREE.Vector3()},
+      fade:{value:1}
+    },
+    vertexShader:`
+      varying vec2 ground;
+      void main(){
+        ground=(uv-vec2(.5))*vec2(1.3,-.85);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 ground;
+      uniform vec3 leftFoot, rightFoot;
+      uniform float fade;
+      float spot(vec2 v){
+        return pow(max(0.,1.-dot(v,v)),2.);
+      }
+      float shadow(vec3 foot){
+        return spot((ground-foot.xy)/vec2(.245,.132))*foot.z;
+      }
+      void main(){
+        float shade=spot((ground-vec2(0.,.025))/vec2(.46,.29))*.43+
+          max(shadow(leftFoot),shadow(rightFoot))*.49;
+        gl_FragColor=vec4(.035,.016,.07,shade*fade);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const mesh=new THREE.Mesh(planeGeo,material);
+  mesh.rotation.x=-Math.PI/2;
+  mesh.scale.set(1.3,.85,1);
+  return mesh;
+}
 class ActorView {
-  constructor() {
-    this.print = new PaperFighter();
-    this.shadow = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
-    this.shadow.rotation.x = -Math.PI / 2;
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(.32, .395, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
+  constructor(slot) {
+    this.print = new PaperFighter(slot);
+    this.shadow = contactShadow();
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(.342, .39, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: .72, depthWrite: false, side: THREE.DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.boost = new THREE.Mesh(new THREE.RingGeometry(.42, .5, 48), new THREE.MeshBasicMaterial({ color: '#8cffaa', transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide }));
     this.boost.rotation.x = -Math.PI / 2;
@@ -485,12 +522,6 @@ class ActorView {
   hide() { this.print.visible = this.shadow.visible = this.ring.visible = this.boost.visible = false; }
 }
 
-const anim = new WeakMap();
-function stateFor(e) {
-  let st = anim.get(e);
-  if (!st) anim.set(e, st = { x: e.rx, y: e.ry, walk: 0, still: 1, plant: 0, hit: 0, death: 0, perch: 0 });
-  return st;
-}
 const screenUp = new THREE.Vector3(), screenRight = new THREE.Vector3(), projected = new THREE.Vector3();
 
 function updateActors(dt, live) {
@@ -498,34 +529,22 @@ function updateActors(dt, live) {
   views.actors.forEach((v, i) => {
     const e = actors[i];
     if (!e) { v.hide(); return; }
-    const st = stateFor(e);
-    if (live) {
-      const d = Math.hypot(e.rx - st.x, e.ry - st.y);
-      st.walk += d * TAU * .425;
-      // Stay in the walk cycle through the instant between tiles; only stand still after a real stop.
-      const travelling = d > .001 || Math.hypot(e.x - e.rx, e.y - e.ry) > .02;
-      st.still = travelling ? 0 : st.still + dt;
-      st.x = e.rx; st.y = e.ry;
-      st.plant = Math.max(0, st.plant - dt);
-      st.hit = Math.max(0, st.hit - dt);
-      if (!e.alive) st.death += dt;
-      // Make room for a newly placed hazard at the standee's feet. Use
-      // the displayed position so walking off the tile releases it smoothly.
-      let overlap = 0;
-      for (const b of game.bombs) {
-        const d2 = (e.rx-b.x)**2 + (e.ry-b.y)**2;
-        overlap = Math.max(overlap, 1-d2/.54);
-      }
-      st.perch += (.58*overlap-st.perch)*(reducedMotion ? 1 : 1-Math.exp(-28*dt));
-    }
-    if (!e.alive && st.death > .8) { v.hide(); return; }
-    const x = wx(e.rx), z = wz(e.ry);
-    const alpha = e.alive ? 1 : 1 - clamp(st.death / .75);
-    const celebrate = e.alive && e === game.player && (game.status === 'won' || game.status === 'roundWon');
-    v.print.show(camera, e, st, x, z, clock + i * 1.37, live ? dt : 0, reducedMotion, celebrate, alpha);
+    const x=wx(e.rx), z=wz(e.ry);
+    const celebrate=e.alive && e===game.player && (game.status==='won'||game.status==='roundWon');
+    const st=drawFighter(i,e,live||game.status==='ready'?dt:0,clock+i*1.37,reducedMotion,celebrate,game.bombs);
+    if(st.alpha<=0) { v.hide(); return; }
+    v.print.face(camera,e.character,game.mapId,x,z,st);
     v.shadow.visible = true;
-    v.shadow.position.set(x,.012,z); v.shadow.scale.set(.88,.49,1);
-    v.shadow.material.opacity = alpha * .91;
+    v.shadow.position.set(x,.022,z);
+    const contact=v.shadow.material.uniforms;
+    contact.leftFoot.value.set(st.lx,st.lz,st.lw);
+    contact.rightFoot.value.set(st.rx,st.rz,st.rw);
+    contact.fade.value=st.alpha*Math.max(.18,1-st.lift*.014);
+    if(st.step && live && !reducedMotion && (e.speedBoost>0 || e===game.player)){
+      const left=st.cycle<.5;
+      emitSmoke(x+(left?st.lx:st.rx),.044,z+(left?st.lz:st.rz),.19,.20,
+        e.speedBoost>0?'#88ffc9':'#fff2cf',.25);
+    }
     v.ring.visible = e.alive;
     v.ring.position.set(x, .015, z);
     v.ring.material.color.set(e === game.player ? '#ffcf4a' : CAST[e.character]?.color ?? '#fff').multiplyScalar(e === game.player ? 2.2 : 1);
@@ -546,7 +565,7 @@ function updateActors(dt, live) {
   marker.position.set(wx(P.rx), .08, wz(P.ry));
   const span=clamp(camera.position.distanceTo(marker.position)*16/height,.53,.88);
   screenUp.setFromMatrixColumn(camera.matrixWorld,1);
-  marker.position.addScaledVector(screenUp,stateFor(P).perch+paperHeight+.08+span*.47);
+  marker.position.addScaledVector(screenUp,stateFor(P).lift*unit+paperHeight+.08+span*.47);
   // Reserve the score strip at the top. Near it the pointer sits beside
   // the head, even if a fighter is lifted by a prop on the top row.
   projected.copy(marker.position).project(camera);
@@ -563,18 +582,33 @@ function updateActors(dt, live) {
 const bombGeo = new THREE.SphereGeometry(.3, 24, 16), fuseGeo = new THREE.CylinderGeometry(.035, .035, .2, 6);
 function makeBomb() {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(bombGeo, new THREE.MeshStandardMaterial({ color: '#1e2636', roughness: .28, metalness: .55, emissive: '#ff2a10', emissiveIntensity: 0 }));
+  const body = new THREE.Mesh(bombGeo, new THREE.MeshStandardMaterial({ color: '#29335c', roughness: .34, metalness: .22, emissive: '#f93421', emissiveIntensity: 0 }));
   body.castShadow = true; body.position.y = .3;
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .07, 10), new THREE.MeshStandardMaterial({ color: '#8d97a3', metalness: .8, roughness: .3 }));
   cap.position.y = .6;
   const fuse = new THREE.Mesh(fuseGeo, new THREE.MeshStandardMaterial({ color: '#d6a455', roughness: .9 }));
   fuse.position.set(.04, .69, 0); fuse.rotation.z = -.5;
-  const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: '#ffb347', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const spark = new THREE.Mesh(planeGeo,new THREE.MeshBasicMaterial({
+    map:sparkTex,color:'#ffbf45',transparent:true,depthWrite:false,blending:THREE.AdditiveBlending
+  }));
+  spark.renderOrder=3;
   spark.position.set(.1, .8, 0);
   const shadow = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = .013; shadow.scale.set(.6, .6, 1); shadow.material.opacity = .6;
   g.add(body, cap, fuse, spark);
-  g.userData = { body, spark, shadow };
+  const bias={value:0};
+  for (const part of [cap,fuse,spark]) part.material.onBeforeCompile=shader=>depthBias(shader,bias);
+  body.material.onBeforeCompile=shader=>{
+    depthBias(shader,bias);
+    // A small painted highlight keeps the prop legible in shadow.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float shine=length((normal.xy-vec2(-.38,.45))*vec2(1.,1.4));
+      float rim=1.-smoothstep(.12,.46,normal.z);
+      outgoingLight+=vec3(.46,.63,1.)*(.27*rim+1.32*(1.-smoothstep(.145,.24,shine)));
+      #include <opaque_fragment>
+    `);
+  };
+  g.userData = { body, spark, shadow, bias };
   scene.add(g, shadow);
   return g;
 }
@@ -639,20 +673,79 @@ function hideView(v) {
 }
 const stores = { bombs: { map: new Map(), free: [] }, rockets: { map: new Map(), free: [] }, pickups: { map: new Map(), free: [] }, warnings: { map: new Map(), free: [] } };
 
+
+// Prepare each material and shadow variant once, behind the loading screen.
+// The first drop, sprint or burst can then reuse the programs and buffers.
+let warmed=false;
+function warmEffects() {
+  const examples=[makeBomb(),makeRocket(),makePickup(),makeWarning()];
+  examples[2].userData.icon.material.map=ICONS.range;
+  const groupNames=['bombs','rockets','pickups','warnings'];
+  const samples=[
+    pools.fire[0],pools.spark[0],pools.smoke[0],pools.debris[0],
+    pools.glow[0],pools.scorch[0],pools.ring[0],marker,views.actors[0].boost
+  ];
+  const hidden=samples.filter(o=>!o.visible);
+  for(const o of hidden) o.visible=true;
+  const previous=renderer.getRenderTarget();
+  renderer.setRenderTarget(composer.readBuffer);
+  renderer.render(scene,camera);
+  renderer.setRenderTarget(previous);
+  for(const o of hidden) o.visible=false;
+  for(const [i,example] of examples.entries()) {
+    hideView(example);
+    stores[groupNames[i]].free.push(example);
+  }
+  warmed=true;
+}
+
+const releases=new WeakMap();
+const smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 function updateBombs(dt) {
   for (const [b, g] of syncPool(game.bombs, stores.bombs, makeBomb)) {
     const { body, spark, shadow } = g.userData;
     const fuse = Math.max(0, b.fuse), max = b.maxFuse ?? 2.45, age = max - fuse, u = clamp(1 - fuse / max);
-    const pulse = Math.pow((1 + Math.sin(clock * (8 + u * 22))) / 2, 3) * (.055 + u * .12);
-    const bounce = Math.sin(clamp(age / .27) * Math.PI) * .14;
-    const land = Math.sin(clamp(age / .36) * TAU) * Math.exp(-age * 10) * .2;
+    const start=releases.get(b);
+    const t=(!start || reducedMotion) ? 1 : clamp(age/landingTime);
+    const progress=smooth(t);
+    const active=Boolean(start && start.owner.alive);
+    const overlap=active ? 1-smooth(Math.hypot(start.owner.rx-b.x,start.owner.ry-b.y)/.87) : 0;
+    const land=Math.max(0,age-landingTime);
+    const settle=Math.sin(land*38)*Math.exp(-land*13);
+    // Using match time multiplied by a changing rate causes aliasing late
+    // in a round. Integrate a gentle acceleration from each prop's own age.
+    const pulsePhase=age*(5.9+4.65*u);
+    const beat=reducedMotion ? .4 : (.5+.5*Math.sin(pulsePhase))**3;
+    const pulse=reducedMotion ? 0 : beat*(.026+u*.07);
+    const bounce=reducedMotion?0:.063*Math.max(0,-settle);
+    const size=(start && !reducedMotion ? .21+.79*smooth(t*1.04) : 1)*(1-.13*overlap)+pulse;
+    const press=reducedMotion?0:settle*.18;
     g.visible = shadow.visible = true;
-    g.position.set(wx(b.x), bounce, wz(b.y));
-    g.scale.set(1 + pulse + land, 1 + pulse - land, 1 + pulse + land);
-    body.material.emissiveIntensity = Math.pow((1 + Math.sin(clock * (6 + u * 26))) / 2, 2) * u * 1.4;
-    spark.scale.setScalar(.32 * (1 + Math.sin(clock * 35) * .35));
-    shadow.position.set(wx(b.x), .013, wz(b.y));
-    if (Math.random() < dt * 22) emitSpark(wx(b.x) + .1, .8 + bounce, wz(b.y), .9, '#ffcf68', .35);
+    g.position.set(wx(b.x),bounce,wz(b.y));
+    if(t<1){
+      // Follow the moving hands at first. Ease that influence out before
+      // contact so a reversal cannot drag a landed prop to the next tile.
+      const grip=1-smooth((t-.30)/.70);
+      const handX=start.x+(wx(start.owner.rx)-start.x)*grip;
+      const handZ=start.z+(wz(start.owner.ry)-start.z)*grip;
+      g.position.x+=(handX-wx(b.x))*(1-progress);
+      g.position.z+=(handZ-wz(b.y))*(1-progress);
+    }
+    shadow.position.set(g.position.x,.013,g.position.z);
+    if(t<1)g.position.addScaledVector(screenUp,(1-progress)*(.426-.3*size*screenUp.y));
+    // Draw a single, uninterrupted prop from reach to release. A nearby
+    // owner cannot hide the landing, even at the high arcade camera angle.
+    g.userData.bias.value=1.15*Math.max(overlap,1-smooth((t-.42)/.58));
+    g.scale.set(size*(1+press),size*(1-press),size*(1+press));
+    shadow.material.opacity=.64*size*(1-bounce);
+    if(start && !start.landed && t===1) {
+      start.landed=true;
+      if(!reducedMotion) for(const dir of [-1,1]) emitSmoke(wx(b.x)+dir*.23,.05,wz(b.y),.34,.24,'#f0dab2',.34);
+    }
+    body.material.emissiveIntensity=u*(.14+beat*1.16);
+    spark.quaternion.copy(camera.quaternion);
+    spark.scale.setScalar(reducedMotion ? .28 : .33+.11*Math.sin(age*28));
+    if (t===1 && Math.random() < dt * 22) emitSpark(wx(b.x) + .1, .8 + bounce, wz(b.y), .9, '#ffcf68', .35);
   }
 }
 
@@ -838,10 +931,16 @@ export function onEvent(ev) {
       shake = Math.max(shake, .1);
       break;
     case 'drop':
-      for (let i = 0; i < 4; i++) emitSmoke(x + (Math.random() - .5) * .4, .08, z + (Math.random() - .5) * .4, .28, .45, '#c8c0b0', .3);
-      if (ev.owner) stateFor(ev.owner).plant = .34;
+      if(ev.owner){
+        const pose=stateFor(ev.owner);
+        pose.plant=placeDuration;
+        pose.dropX=ev.x;
+        const b=game.bombs.find(b=>b.x===ev.x&&b.y===ev.y&&b.owner===ev.owner);
+        if(b) releases.set(b,{owner:ev.owner,x:wx(ev.owner.rx),z:wz(ev.owner.ry)});
+      }
       break;
     case 'rpgFire':
+      if(ev.owner) stateFor(ev.owner).recoil=.24;
       for (let i = 0; i < 5; i++) emitSmoke(x, .55, z, .35, .6, '#d9d3c4', .5);
       for (let i = 0; i < 5; i++) emitSpark(x, .55, z, 2.4, '#ffcf68', .3);
       break;
@@ -857,6 +956,7 @@ export function onEvent(ev) {
       if (!ev.player) popup('KO', ev.x, ev.y, '#ffe18c');
       break;
     case 'pickup': {
+      if(ev.owner) stateFor(ev.owner).pickup=.36;
       const col = PICKUP_COLOR[ev.pickupType] ?? '#fff';
       for (let i = 0; i < 14; i++) emitSpark(x, .5, z, 2, col, .5);
       popup({ range: 'Range Up', rpg: 'RPG +3', speed: 'Speed up' }[ev.pickupType] ?? '+75', ev.x, ev.y, col);
@@ -965,13 +1065,16 @@ export function render(dt, { attract = false, live = true } = {}) {
   animateCells(dt);
   updateCamera(dt, attract);
   updateWorld(dt);
+  camera.updateMatrixWorld();
   updateActors(dt, live);
+  printCast(renderer);
   updateBombs(dt);
   updateRockets(dt);
   updatePickups();
   updateWarnings();
   updateFlames();
   updateParticles(dt);
+  if (!warmed) warmEffects();
   if (bloom.enabled) composer.render(); else renderer.render(scene, camera);
 }
 

@@ -1,8 +1,8 @@
-// Bungerman 3D: the 2D game's rules engine (engine.js, unchanged) driving a three.js arena.
-import { Game, CAST } from './engine.js?v=20261213-paper';
-import * as view from './scene.js?v=20261213-paper';
-import { ArcadeAudio } from './audio.js?v=20261213-paper';
-import { ArcadeMusic } from './music.js?v=20261213-paper';
+// Bungerman 3D • arcade rules and a Three.js arena with a paper cast.
+import { Game, CAST } from './engine.js?v=20261213-motion';
+import * as view from './scene.js?v=20261213-motion';
+import { ArcadeAudio } from './audio.js?v=20261213-motion';
+import { ArcadeMusic } from './music.js?v=20261213-motion';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game');

@@ -1,111 +1,268 @@
-// Four transparent pages, one camera-facing rectangle per active fighter.
-// Page order and the common foot anchor are defined in tools/pack-paper.mjs.
-import * as THREE from 'three';
+// Motion for the flat paper cast. Distances are in tiles, time in seconds,
+// and pose coordinates in illustration pixels from the middle of the soles.
+import { beginPrint, place, unit } from './print.js?v=20261213-motion';
 
-const pages = {};
-const ids = ['peanut','hutch','ninja','tpain'];
-const version = new URL(import.meta.url).search;
-const cols = 8, rows = 7;
-const pivot = 174 / 192;
-const cycle = Math.PI * 2;
-const opposite = {left:'right',right:'left',up:'down',down:'up'};
-const up = new THREE.Vector3();
-const toLens = new THREE.Vector3();
-export const paperHeight = 1.24;
+export const placeDuration=.36, landingTime=.158;
+const cycle = 2*Math.PI, {sin,cos,abs,max,min}=Math;
+const clamp=x=>min(1,max(0,x));
+const ease=x=>{ x=clamp(x); return x*x*(3-2*x); };
+const mix=(a,b,t)=>a+(b-a)*t;
+const approach=(x,y,k,dt)=>mix(x,y,1-Math.exp(-k*dt));
+const pulse=(t,peak,end)=>ease(t/peak)*(1-ease((t-peak)/(end-peak)));
+const reverse={up:'down',down:'up',left:'right',right:'left'};
+const cast={
+  peanut:{stride:1.83,hips:33,shoulders:59,bounce:1.04,head:1},
+  hutch: {stride:2.02,hips:42,shoulders:81,bounce:.73,head:.90},
+  ninja: {stride:1.91,hips:33,shoulders:62,bounce:.97,head:.91},
+  tpain: {stride:1.95,hips:34,shoulders:64,bounce:.90,head:.94}
+};
 
-export async function loadPaper() {
-  const loader = new THREE.TextureLoader();
-  await Promise.all(ids.map(async id => {
-    const url = new URL('../assets/'+id+'-paper.webp'+version, import.meta.url);
-    const map = await loader.loadAsync(url.href);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.name = id+' cutouts';
-    pages[id] = map;
-  }));
+const states=new WeakMap();
+export function stateFor(e) {
+  let s=states.get(e);
+  if(!s){
+    s={x:e.rx,y:e.ry,cycle:.13,motion:0,plant:0,dropX:e.x,hit:0,death:0,pickup:0,recoil:0,
+      spin:0,turn:0,facing:e.dir,from:e.dir,perch:0,step:false,
+      lift:0,alpha:1,tilt:0,turnAngle:0,flash:0};
+    states.set(e,s);
+  }
+  return s;
 }
 
-// These are the original arcade walk, look, place and celebration sequences,
-// remapped to the compact page. Lateral poses are printed once, then flipped.
-function frame(dir, state, time, reduced, celebrate, alive) {
-  if (celebrate) return 39;
-  if (alive && state.plant > 0) return [36,37,38,37,36][Math.min(4,Math.floor((.34-state.plant)*5/.34))];
-  const lateral = dir==='left' || dir==='right';
-  if (alive && state.still < .12 && !reduced) {
-    const stride = Math.floor(state.walk % cycle / cycle * 12);
-    return (dir==='up' ? 24 : lateral ? 12 : 0) + stride;
+function advance(s,e,dt,time,reduced,celebrate,bombs) {
+  const tune=cast[e.character];
+  const distance=Math.hypot(e.rx-s.x,e.ry-s.y);
+  const travel=distance<.45 ? distance : 0;
+  const running=travel>.0001 && e.alive;
+  s.x=e.rx; s.y=e.ry;
+  // A stride is locked to travelled distance, including speed boosts.
+  // After stopping, ease out the last foot swing rather than snap to rest.
+  const old=s.cycle;
+  s.cycle=(old+(running ? travel/tune.stride : dt*s.motion*1.6))%1;
+  s.step=running && Math.floor(old*2)!==Math.floor(s.cycle*2);
+  s.motion=reduced ? 0 : approach(s.motion,Number(running),running?37:24,dt);
+  if (s.motion<.002) s.motion=0;
+  s.spin=(s.spin+dt*(3.2+s.motion*8.7+(e.speedBoost>0?3:0)))%cycle;
+  if(e.dir!==s.facing) {
+    s.from=s.facing; s.facing=e.dir;
+    s.turnLength=reverse[s.from]===s.facing ? .145:.116;
+    s.turn=s.turnLength;
   }
-  const tick = reduced || !alive ? 0 : Math.floor(time*2) % 4;
-  const idle = tick < 3 ? tick : 4-tick;
-  if (dir==='up') return 49+idle;
-  if (lateral) return 46+idle;
-  return 40+(reduced || !alive ? 0 : Math.floor(time*3)%6);
+  s.turn=reduced||!e.alive ? 0 : max(0,s.turn-dt);
+  const f=s.turn ? s.turn/s.turnLength : 0;
+  const opening=f<=.5;
+  const flip=reverse[s.from]===s.facing;
+  s.dir=opening ? s.facing : s.from;
+  s.turnAngle=(opening?1:-1)*(s.facing==='left'?-1:1)*sin(f*Math.PI)**2*(flip?1.24:1.16);
+
+  s.plant=max(0,s.plant-dt);
+  s.hit=max(0,s.hit-dt);
+  s.pickup=max(0,s.pickup-dt);
+  s.recoil=max(0,s.recoil-dt);
+  if(!e.alive) s.death+=dt;
+  let overlap=0;
+  for(const b of bombs) {
+    const d2=(e.rx-b.x)**2+(e.ry-b.y)**2;
+    overlap=max(overlap,1-d2/.55);
+  }
+  // Leave the feet close to the floor. A placed prop occupies the foreground.
+  s.perch=approach(s.perch,overlap,26,dt);
+  const t=placeDuration-s.plant;
+  // Give the wrists some of the lateral reach when moving past a drop.
+  // The paper stays planted on the actor's path, including at a corner.
+  s.aim=s.plant>0 ? Math.tanh((s.dropX-e.rx)*2.7)*38*(s.dir==='left'?-1:1) : 0;
+  s.gather=e.alive ? pulse(t,.064,.21) : 0;
+  s.reach=e.alive ? pulse(t,.146,.314) : 0;
+  s.bend=e.alive ? pulse(t,.136,.27)-.24*pulse(t-.20,.068,.16) : 0;
+  s.fire=pulse(.24-s.recoil,.038,.24);
+  s.cheer=celebrate ? min(1,(s.cheer||0)+dt*5.7) : 0;
+  const pickup=pulse(.36-s.pickup,.10,.36);
+  const hit=pulse(s.death,.115,.35);
+  const hop=s.cheer*max(0,sin(time*10.5));
+  s.lift=reduced?0:17*s.perch+22*pickup+39*hit+42*hop;
+  s.tilt=reduced?0:-.09*s.fire+.09*pickup-.28*hit-1.37*ease((s.death-.1)/.54)+.06*hop;
+  s.flash=reduced?0:1.35*s.hit/.42+.52*pickup+.23*abs(s.turnAngle);
+  s.alpha=1-ease((s.death-.16)/.52);
+  if(reduced){s.gather=s.reach=s.bend=s.fire=0;}
 }
 
-export class PaperFighter extends THREE.Mesh {
-  constructor() {
-    const geometry = new THREE.PlaneGeometry().translate(0,pivot-.5,0);
-    super(geometry, new THREE.MeshBasicMaterial({
-      map: pages.peanut, fog: false, transparent: true, alphaTest: .24,
-      depthWrite: true, side: THREE.FrontSide
-    }));
-    // Keep the ink sharp during play and still filter distant figures.
-    this.material.onBeforeCompile = shader => {
-      const map = THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )',
-        'texture2D( map, vMapUv, -.82 )');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',map);
-    };
-    this.name = 'Paper fighter';
-    this.castShadow = true;
-    this.material.shadowSide = THREE.DoubleSide;
-    this.lastFrame = -1;
-    this.renderOrder = 2;
+// The shoe moves backwards at exactly ground speed while in contact. The
+// returning foot follows a cubic arc with matching velocity at both ends.
+function stride(phase,length,foot){
+  const contact=.265;
+  const swing=max(0,(phase-contact)/(1-contact));
+  const arc=sin(swing*Math.PI);
+  const half=contact*length*.5;
+  foot.x=phase<contact ? half-phase*length :
+    mix(-half,half,ease(swing))-length*(1-contact)*swing*(1-swing)*(1-2*swing);
+  foot.y=arc*arc*(41+12*cos(swing*Math.PI));
+  foot.roll=-.62*sin(swing*cycle)*arc+.09*cos(cycle*(phase+.16));
+}
+const shoes=[{},{}];
+const reach={};
+
+// Solve a pair of connected links, choosing the side the joint bends toward.
+// The joint only needs to stretch in the fully extended part of a sprint.
+function joint(x,y,tx,ty,length,bend) {
+  const dx=tx-x,dy=ty-y,d=max(.01,Math.hypot(dx,dy));
+  const h=Math.sqrt(max(0,length*length-d*d*.25))*bend;
+  reach.x=(x+tx)*.5-dy*h/d;
+  reach.y=(y+ty)*.5+dx*h/d;
+}
+function link(piece,x,y,tx,ty,shade,thick=1) {
+  const dx=tx-x,dy=ty-y;
+  place(piece,x,y,Math.atan2(dx,-dy),thick,Math.hypot(dx,dy)/50,shade);
+}
+
+function leg(p,sign){
+  const {id,tune,side,back,s,hipX,hipY}=p;
+  const foot=shoes[sign<0 ? 0 : 1];
+  const strideX=s.motion*foot.x;
+  const lift=s.motion*foot.y;
+  const depth=side?0:strideX*(back?-1:1);
+  const shade=side&&sign>0 ? .58 : 1;
+  const hx=hipX+sign*tune.hips*(side ? .29:1);
+  const hy=hipY-3;
+  const tx=side ? sign*(27-22*s.motion)+strideX : sign*(tune.hips+8+.105*lift);
+  const ty=32+.77*lift-depth*.155;
+  const mirror=s.dir==='left'?-1:1;
+  if(sign<0) {
+    s.lx=mirror*tx*unit; s.lz=depth*.18*unit; s.lw=1-clamp(lift/39);
+  } else {
+    s.rx=mirror*tx*unit; s.rz=depth*.18*unit; s.rw=1-clamp(lift/39);
   }
-  setFrame(index, flip) {
-    const key = index*2 + Number(flip);
-    if (key===this.lastFrame) return;
-    this.lastFrame = key;
-    const uv = this.geometry.attributes.uv;
-    const x = index % cols, y = Math.floor(index / cols);
-    const u0 = (x+Number(flip))/cols, u1 = (x+Number(!flip))/cols;
-    const v0 = 1-y/rows, v1 = 1-(y+1)/rows;
-    uv.setXY(0,u0,v0); uv.setXY(1,u1,v0);
-    uv.setXY(2,u0,v1); uv.setXY(3,u1,v1);
-    uv.needsUpdate = true;
+  const roll=side ? foot.roll*s.motion : sign*(-.04+.085*lift/41);
+  const k=side ? 1 : sign*(back ? .2:.39);
+  joint(hx,hy,tx,ty,55,k);
+  link(id+'Leg',hx,hy,reach.x,reach.y,shade);
+  link(id+'Leg',reach.x,reach.y,tx,ty,shade,.95);
+  const size=(side ? .94:1)+depth*.0016;
+  place(id+(side?'Shoe':back?'Heel':'Toe'),tx,ty,roll,size,size,shade);
+}
+
+// Pendulum swing for running. Named wrist and elbow targets for actions
+// are blended into the same chain so a drop can interrupt any stride.
+const arms=[{},{}];
+function armPose(p,sign) {
+  const {s,id,tune,side,back,shoulderY,shoulderX,beat,idle}=p;
+  const a=arms[sign<0?0:1];
+  const forward=sign*beat;
+  const sx=shoulderX+sign*tune.shoulders*(side ? .60 : .94);
+  const sy=shoulderY+sign*beat*4;
+  let ex,ey,tx,ty;
+  if(side){
+    // Drive the forearm slightly behind the shoulder on each change of direction.
+    const follow=sign*cos((s.cycle+.032)*cycle)*s.motion;
+    const theta=-.32-.18*s.motion+.99*forward+.055*idle;
+    const phi=.56+.22*s.motion+1.39*follow+.045*idle;
+    ex=sx+57*sin(theta); ey=sy-54*cos(theta);
+    tx=ex+55*sin(phi); ty=ey-51*cos(phi);
+  }else{
+    const sweep=back?-forward:forward;
+    const towards=clamp(.45*s.motion+.55*sweep);
+    ex=sx+sign*(37+12*s.motion+3*idle);
+    ey=sy-40+11*s.motion-7*sweep;
+    tx=ex+sign*(7-48*towards+6*idle);
+    ty=ey-45+76*towards+11*s.motion-13*sweep+2*idle;
+    if(back) tx+=sign*15*towards;
   }
-  show(camera, entity, state, x, z, time, dt, reduced, celebrate, opacity) {
-    const {character,alive} = entity;
-    // A rigid sheet pivots through its edge when reversing. Swap the print
-    // halfway, and limit the edge-on angle so the player never disappears.
-    const duration = .15;
-    if (state.facing !== entity.dir) {
-      state.turn = state.facing === opposite[entity.dir] ? duration : 0;
-      state.facing = entity.dir;
+  const gather=s.gather*(1-s.reach);
+  const reachWeight=1-(1-gather)*(1-s.reach);
+  const action=1-(1-reachWeight)*(1-s.fire)*(1-s.cheer);
+  if(action>.001){
+    const handX=sign*(53+32*s.reach)+(side?13:0)+s.aim*s.reach;
+    let targetX=mix(handX,side?113:sign*84,s.fire);
+    let targetY=mix(128-82*s.reach,144,s.fire);
+    targetX=mix(targetX,sign*(tune.shoulders+55),s.cheer);
+    targetY=mix(targetY,241+idle*10,s.cheer);
+    joint(sx,sy,targetX,targetY,63,sign*.79);
+    ex=mix(ex,reach.x,action); ey=mix(ey,reach.y,action);
+    tx=mix(tx,targetX,action); ty=mix(ty,targetY,action);
+  }
+  a.sx=sx; a.sy=sy; a.ex=ex; a.ey=ey; a.tx=tx; a.ty=ty;
+  a.shade=side&&sign>0 ? .64 : 1;
+  a.angle=sign*(.26*forward-.26*s.reach+.14*s.cheer);
+  a.size=(id==='peanut' ? .91 : 1)+.064*forward;
+  a.sign=sign;
+  a.gripping=s.gather+s.reach>.32;
+}
+function upper(id,a){
+  link(id+'Sleeve',a.sx,a.sy,a.ex,a.ey,a.shade);
+}
+function fore(id,a){
+  link(id+'Wrist',a.ex,a.ey,a.tx,a.ty,a.shade);
+  const flip=(id==='peanut'||id==='hutch')?-a.sign:a.sign;
+  const glove=a.gripping?'grip':'glove';
+  place(id==='peanut'?glove:id+'Hand',a.tx,a.ty,a.angle,flip*a.size,a.size,a.shade);
+}
+
+// Locations on the torso rotate around its lower attachment point.
+function chest(p){
+  const {id,s,hipX:x,hipY:y,lean,neckX,neckY,side,back,tune,time}=p;
+  const blink=(time+1.3)%3.85<.09 && !p.reduced;
+  const nod=.035*p.beat-.10*s.reach+.09*s.gather;
+  const tilt=lean*.64+nod;
+  if(id==='peanut'){
+    const width=side ? .91:1;
+    place(back?'nutBack':'nut',x,y-8,lean,width,1);
+    if(!back){
+      const fx=side?26:-10;
+      place(blink?'nutBlink':'nutFace',x+fx-lean*122,y+122,tilt,side ? .75:1,1);
     }
-    state.turn = reduced || !alive ? 0 : Math.max(0,state.turn-dt);
-    const opening = state.turn <= duration/2;
-    const dir = opening ? entity.dir : opposite[entity.dir];
-    const arc = Math.sin(Math.PI*state.turn/duration);
-    this.visible = true;
-    this.material.map = pages[character];
-    this.material.opacity = opacity;
-    this.material.color.setScalar(state.hit>0 && !reduced ? 1+state.hit*2 : 1.12);
-    this.setFrame(frame(dir,state,time,reduced,celebrate,alive), dir==='left');
-    // Move the print slightly toward the lens, keeping the same projected size
-    // and pivot. This clears the lip of adjacent tiles on steep camera angles.
-    this.position.set(x,.08,z);
-    this.position.addScaledVector(up.setFromMatrixColumn(camera.matrixWorld,1),state.perch);
-    const lift = 1.15 / this.position.distanceTo(camera.position);
-    this.position.lerp(camera.position, lift);
-    this.scale.setScalar((1-lift)*paperHeight*192/146);
-    this.quaternion.copy(camera.quaternion);
-    if (state.turn>0) {
-      // Perspective also changes the viewing angle at the sides of the
-      // viewport. Measure it locally before deciding how far to turn.
-      toLens.copy(this.position).applyMatrix4(camera.matrixWorldInverse);
-      const yaw = Math.atan2(-toLens.x,-toLens.z);
-      const sign = (opening ? 1 : -1)*(entity.dir==='left' ? 1 : -1);
-      this.rotateY((yaw+sign*1.35)*arc);
-      this.material.color.multiplyScalar(1+arc*.36);
-    }
+    const capX=x-21-lean*225,capY=y+225+3*p.idle;
+    place(back?'nutCapBack':'nutCap',capX,capY,tilt,width,1);
+    const propX=capX-2-tilt*16;
+    const spin=p.reduced?0:s.spin;
+    place('prop',propX,capY+16,tilt+.06*sin(spin),.18+.82*Math.sqrt(.015+.985*cos(spin)**2),1);
+    place('pin',propX,capY+16,tilt,1,1);
+    return;
   }
+  place(id+(back?'Rear':'Body'),x,y-13,lean,side ? .94:1,1.03);
+  if(id==='tpain'&&!back){
+    place('chain',x+18-lean*84,y+80,lean+.17*p.beat+.06*p.idle,.99,.99);
+  }
+  const head=id+(back?'Back':blink&&id!=='tpain'?'Blink':'Face');
+  const width=tune.head*(side ? .92:1);
+  const hx=neckX+(side?16:-4),hy=neckY+(id==='hutch'?2:0);
+  const scarf=.15+.38*s.motion+.14*sin(time*4.4)+p.beat*.15;
+  if(id==='ninja'&&!back)place('tails',hx-73,hy+73,scarf,1,1);
+  place(head,hx,hy,tilt,width,tune.head);
+  if(id==='ninja'&&back)place('tails',hx-39,hy+73,scarf,.9,.93);
+}
+
+const pose = {};
+export function drawFighter(slot,e,dt,time,reduced,celebrate,bombs){
+  const s=stateFor(e);
+  advance(s,e,dt,time,reduced,celebrate,bombs);
+  if(s.alpha<=0) return s;
+  const id=e.character,tune=cast[id],side=s.dir==='left'||s.dir==='right',back=s.dir==='up';
+  const phase=s.cycle;
+  const second=(phase+.5)%1;
+  const length=tune.stride/unit;
+  stride(phase,length,shoes[0]);
+  stride(second,length,shoes[1]);
+  const t=reduced?0:time;
+  const beat=cos((phase+.069)*cycle)*s.motion;
+  const land=cos((phase-.09)*cycle*2)*s.motion;
+  const idle=sin(t*2.95)*(1-s.motion);
+  const hipX=side?0:-beat*7;
+  const hipY=(id==='peanut'?101:98)+idle*2-(7.4*land+2*s.motion)*tune.bounce-25*s.bend;
+  const lean=(side?-.135*s.motion:.06*beat)+idle*.016-.075*s.reach;
+  Object.assign(pose,{s,id,tune,side,back,time:t,reduced,hipX,hipY,lean,beat,idle,
+    shoulderX:hipX-lean*69,shoulderY:hipY+(id==='peanut'?71:77)+idle*1.6,
+    neckX:hipX-lean*114,neckY:hipY+83+2*idle+s.motion*2.5*sin(phase*cycle*2)-8*s.bend});
+  beginPrint(slot,s.dir==='left');
+  leg(pose,1);
+  leg(pose,-1);
+  armPose(pose,-1); armPose(pose,1);
+  const behind=back&&!s.cheer&&(s.gather+s.reach<.08);
+  if(!side) upper(id,arms[0]);
+  upper(id,arms[1]);
+  if(side||behind) fore(id,arms[1]);
+  if(behind) fore(id,arms[0]);
+  chest(pose);
+  if(!side&&!behind) fore(id,arms[1]);
+  if(side) upper(id,arms[0]);
+  if(!behind) fore(id,arms[0]);
+  return s;
 }

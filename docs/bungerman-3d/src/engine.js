@@ -19,7 +19,37 @@ export class Game{
  walkable(x,y,entity){return this.grid[y]?.[x]===0&&!this.bombAt(x,y)&&!this.bots.some(b=>b!==entity&&b.alive&&b.x===x&&b.y===y)&&!(entity!==this.player&&this.player.alive&&this.player.x===x&&this.player.y===y);}
  speedFor(entity){const base=5.4;return base*(entity.speedBoost>0?1.3:1);}
  bombRange(owner){return Math.min(6,2+(owner.rangeUp??0));}
- move(entity,dx,dy){if(!entity.alive||entity.cooldown>0||!this.walkable(entity.x+dx,entity.y+dy,entity))return false;entity.x+=dx;entity.y+=dy;entity.cooldown=1/this.speedFor(entity);entity.dir=dy<0?'up':dy>0?'down':dx<0?'left':'right';if(dx)entity.face=dx;entity.walk+=1;return true;}
+ // Reserve a tile immediately as before. Travel at the requested speed
+ // through its centre, including the fraction of a frame left on arrival.
+ move(entity,dx,dy){
+   if(!entity.alive||entity.cooldown>0||!this.walkable(entity.x+dx,entity.y+dy,entity))return false;
+   entity.x+=dx;entity.y+=dy;
+   entity.dir=dy<0?'up':dy>0?'down':dx<0?'left':'right';
+   if(dx)entity.face=dx;
+   entity.walk+=1;
+   this.travel(entity,entity.moveTime||0);
+   entity.moveTime=0;
+   return true;
+ }
+ travel(e,dt){
+   const speed=this.speedFor(e),dx=e.x-e.rx,dy=e.y-e.ry;
+   const distance=Math.hypot(dx,dy);
+   if(distance===0){
+     // Spawn delays apply to stationary bots as well.
+     const wait=e.cooldown;
+     e.cooldown=Math.max(0,wait-dt);
+     return Math.max(0,dt-wait);
+   }
+   const remaining=distance/speed-dt;
+   if(remaining<=1e-9){
+     e.rx=e.x;e.ry=e.y;e.cooldown=0;
+     return Math.max(0,-remaining);
+   }
+   const fraction=dt*speed/distance;
+   e.rx+=dx*fraction;e.ry+=dy*fraction;
+   e.cooldown=remaining;
+   return 0;
+ }
  plantBomb(owner=this.player){if(this.status!=='playing'||!owner.alive)return false;return this.drop(owner,2,2.45);}
  drop(owner,range=2,fuse=2.45){if(this.bombs.filter(b=>b.owner===owner).length>=2){if(owner===this.player)this.emit('empty');return false;}if(this.bombAt(owner.x,owner.y)||this.grid[owner.y]?.[owner.x]!==0){if(owner===this.player)this.emit('blocked');return false;}const bomb={id:++this.serial,x:owner.x,y:owner.y,owner,range:Math.min(6,range+(owner.rangeUp??0)),fuse,maxFuse:fuse,heat:0};this.bombs.push(bomb);this.emit('drop',{x:bomb.x,y:bomb.y,heat:0,owner});return true;}
  danger(extra){return new Set(this.hazards(extra).keys());}
@@ -44,7 +74,10 @@ export class Game{
  if(this.wallWarnings.length){for(const w of this.wallWarnings)w.delay-=dt;if(this.wallWarnings[0].delay<=0){const cells=this.wallWarnings.map(({x,y})=>({x,y})),covered=new Set(cells.map(p=>key(p.x,p.y)));this.wallWarnings=[];this.closedRing++;for(const p of cells)this.grid[p.y][p.x]=1;this.bombs=this.bombs.filter(b=>!covered.has(key(b.x,b.y)));this.pickups=this.pickups.filter(p=>!covered.has(key(p.x,p.y)));this.flames=this.flames.filter(p=>!covered.has(key(p.x,p.y)));this.rockets=this.rockets.filter(p=>!covered.has(key(Math.round(p.x),Math.round(p.y))));for(const e of [this.player,...this.bots])if(e.alive&&covered.has(key(e.x,e.y))){e.inv=0;e.hp=1;this.hit(e,'wall',null);}this.emit('wallClose',{cells,ring:this.closedRing});}}
  if(!this.wallWarnings.length&&this.closedRing<5&&this.time<=this.nextWallAt){const ring=this.closedRing+1,cells=[];for(let y=ring;y<ROWS-ring;y++)for(let x=ring;x<COLS-ring;x++)if(Math.min(x,y,COLS-1-x,ROWS-1-y)===ring&&this.grid[y][x]!==1)cells.push({x,y,delay:1.5,maxDelay:1.5});this.wallWarnings=cells;this.nextWallAt-=5;this.emit('wallWarning',{cells:cells.map(p=>({...p})),ring});}
  }
- update(dt,input={}){if(this.status!=='playing')return;dt=Math.min(dt,.05);this.elapsed+=dt;this.time-=dt;for(const e of [this.player,...this.bots]){e.cooldown=Math.max(0,e.cooldown-dt);e.inv=Math.max(0,e.inv-dt);e.rpgCooldown=Math.max(0,(e.rpgCooldown??0)-dt);e.speedBoost=Math.max(0,(e.speedBoost??0)-dt);const speed=this.speedFor(e),distance=Math.hypot(e.x-e.rx,e.y-e.ry),step=Math.min(distance,speed*dt);if(distance>0){e.rx+=(e.x-e.rx)/distance*step;e.ry+=(e.y-e.ry)/distance*step;}}
+ update(dt,input={}){if(this.status!=='playing')return;dt=Math.min(dt,.05);this.elapsed+=dt;this.time-=dt;for(const e of [this.player,...this.bots]){
+   e.inv=Math.max(0,e.inv-dt);e.rpgCooldown=Math.max(0,(e.rpgCooldown??0)-dt);e.speedBoost=Math.max(0,(e.speedBoost??0)-dt);
+   e.moveTime=this.travel(e,dt);
+ }
  if(input.dx||input.dy)this.move(this.player,input.dx||0,input.dy||0);
  this.updateWalls(dt);if(this.status!=='playing')return;this.updateRockets(dt);for(const b of this.bots)this.think(b,dt);for(const b of [...this.bombs]){b.fuse-=dt;if(b.fuse<=0)this.explode(b);}for(const f of this.flames){f.life-=dt;for(const e of [this.player,...this.bots])if(e.x===f.x&&e.y===f.y)this.hit(e,'blast',f.owner);}this.flames=this.flames.filter(f=>f.life>0);this.pickups=this.pickups.filter(p=>{const collector=[this.player,...this.bots].find(e=>e.alive&&p.x===e.x&&p.y===e.y);if(collector){if(p.type==='range')collector.rangeUp=Math.min(3,(collector.rangeUp??0)+1);if(p.type==='speed')collector.speedBoost=10;if(p.type==='rpg')collector.rpgAmmo=Math.min(6,(collector.rpgAmmo??0)+3);if(collector===this.player)this.score+=75;else collector.think=Math.max(0,collector.think-.75);this.emit('pickup',{x:p.x,y:p.y,pickupType:p.type,player:collector===this.player,owner:collector,entity:collector});return false;}return true;});
  if(this.status!=='playing')return;if(this.time<=0){this.time=0;this.status='lost';this.damageReason='timer';this.emit('lost',{reason:'timer'});}else if(this.bots.every(b=>!b.alive)){this.score+=500+Math.ceil(this.time)*10;this.status=this.round===3?'won':'roundWon';this.emit(this.status);}}
