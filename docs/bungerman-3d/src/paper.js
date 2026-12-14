@@ -1,6 +1,6 @@
 // Motion for the flat paper cast. Distances are in tiles, time in seconds,
 // and pose coordinates in illustration pixels from the middle of the soles.
-import { beginPrint, place, unit } from './print.js?v=20261214-hands';
+import { beginPrint, place, unit } from './print.js?v=20261214-ankles';
 
 export const placeDuration=.36, landingTime=.158;
 const cycle = 2*Math.PI, {sin,cos,abs,max,min}=Math;
@@ -150,11 +150,14 @@ function leg(p,sign){
   } else {
     joint(hx,hy,tx,ty,55,sign*(back ? .2:.39));
   }
-  link(id+'Leg',hx,hy,reach.x,reach.y,shade);
-  link(id+'Shin',reach.x,reach.y,tx,ty,shade);
   // Left travel already mirrors the full print. Keep both profiles
   // pointing forward and pair only the toe and heel views at the ankle.
   const shoe=side ? (sign<0?'Shoe':'Inner') : (back?'Heel':'Toe');
+  // The inside of the shoe goes down first, so the leg steps into it and
+  // the padded collar closes over the ankle.
+  place(id+shoe+'Well',tx,ty,roll,(side?1:sign)*size,size,shade);
+  link(id+'Leg',hx,hy,reach.x,reach.y,shade);
+  link(id+'Shin',reach.x,reach.y,tx,ty,shade);
   place(id+shoe,tx,ty,roll,(side?1:sign)*size,size,shade);
 }
 
