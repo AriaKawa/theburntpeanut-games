@@ -53,14 +53,26 @@
     <path fill="#ffdf49" stroke-width="6" d="M130 54q-6-16 7-23q19-4 24 19Z"/>
     <!-- Swinging arm and glove -->
     <path fill="#994b30" d="M130 200q-53-29-75 19l18 14q19-27 45-12"/>
-    <path fill="#fff" d="M77 209q16 0 17 18q0 12-12 15q3 24-17 24q-22 8-33-12q-16-22 7-40q22-15 38-5Z"/>
-    <path fill="#c8d7ff" stroke="none" d="M33 235q13 26 43 15q-6 19-28 11q-16-5-15-26Z"/>
-    <path fill="none" stroke-width="5" d="M78 209q-17 1-23 10q-6 16 13 17l7-3m-7 3q-8 16-19 6"/>
+    <g data-hand="Fist" transform="translate(54 239) rotate(24) scale(.96)">
+      <path fill="#fffefa" stroke="#20162f" stroke-width="7" d="M-25-18 Q-31-31-23-36 Q-2-43 22-37 Q31-33 26-17 L19-10 H-19Z"/>
+      <path fill="#b6cdf7" stroke="none" d="M-23-31 Q-21-25-1-25 L19-27 L21-17 L-19-14Z"/>
+      <path fill="#fffefa" stroke="#20162f" stroke-width="7.5" d="M-19-21 C-32-17-38-5-35 11 Q-32 33-15 29 Q-5 39 7 31 Q24 35 27 18 C43 8 36-16 18-21 Q1-28-19-21Z"/>
+      <path fill="#c5d7ff" stroke="none" d="M-31 0 Q-26 19-14 17 Q-3 24 7 19 Q19 25 29 11 L24 17 Q22 30 7 27 Q-4 35-14 25 Q-31 30-31 0Z"/>
+      <path fill="#ffffff" stroke="none" d="M-21-12 Q-11-20 3-18 Q-6-13-8-8 Q-19-4-21-12Z"/>
+      <path fill="#fffefa" stroke="none" d="M28 17 Q16 22 10 10 L2 9 C-10 8-10-6 1-9 Q13-12 20-5 L27-7Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="5" d="M28 17 Q16 22 10 10 L2 9 C-10 8-10-6 1-9 Q12-12 19-6"/>
+      <path fill="none" stroke="#20162f" stroke-width="4.7" d="M-15 29 Q-18 24-17 17 M7 31 Q4 26 5 20"/>
+    </g>
     <!-- Raised thumb -->
     <path fill="#9c4b25" d="M228 221q30 3 40-28l19 8q-5 43-53 44"/>
-    <path fill="#fff" d="M266 209q-17-15 0-27q-14-24 15-34c-7-16-1-33 10-31q12 2 15 29q30-5 25 19q7 11-1 21q-3 21-31 20q-5 21-33 3Z"/>
-    <path fill="#cfdbff" stroke="none" d="M270 183q17 12 55 2q-6 18-43 14l-3 12-17-12 1-10z"/>
-    <path fill="none" stroke-width="5" d="M266 182q-2-13 12-16h14q10-13-11-18m31 15h18m-18 18 18 1m-54 7q11 2 21 12"/>
+    <g data-hand="Thumb" transform="translate(293 169) rotate(-6) scale(.96)">
+      <path fill="#fffefa" stroke="#20162f" stroke-width="7" d="M-38 15 Q-26 19-6 37 Q-11 54-24 50 Q-38 46-46 34 Q-50 24-38 15Z"/>
+      <path fill="#b6cdf7" stroke="none" d="M-43 28 Q-35 38-16 40 Q-19 52-35 41 Q-45 35-43 28Z"/>
+      <path fill="#fffefa" stroke="#20162f" stroke-width="8" d="M-32 23 Q-46 4-32-13 C-21-25-30-34-29-48 C-28-63-13-64-6-54 Q3-43 2-22 L23-23 C39-23 44-12 38-3 Q47 7 37 17 Q41 30 27 36 C7 44-19 40-32 23Z"/>
+      <path fill="#c5d7ff" stroke="none" d="M-36 1 Q-28 24-7 26 Q8 36 34 21 Q33 33 17 34 Q-25 42-36 1Z"/>
+      <path fill="#ffffff" stroke="none" d="M-23-49 Q-18-59-11-48 L-9-36 Q-17-41-21-37Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="5.3" d="M2-22 Q-9-21-8-11 Q-7-3 5-3 H38 M6-3 C-8-3-10 15 6 16 L37 17 M8 16 Q-3 23 4 32 Q7 36 16 38"/>
+    </g>
     <!-- Front sneaker -->
     <g transform="rotate(-13 246 346)">
       <path fill="#2576ff" d="M190 341q9-15 26-21q23-30 57-11q33 20 22 54q-19 25-87 10q-26-11-18-32Z"/>

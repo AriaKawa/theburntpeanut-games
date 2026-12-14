@@ -1,13 +1,13 @@
 // Bungerman 3D • instanced Blender scenery and the original arcade rules.
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261214-cutouts';
-import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261214-cutouts';
-import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261214-cutouts';
-import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261214-cutouts';
-import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261214-cutouts';
-import { PaperFighter, loadPaper, printCast, paperHeight, paperTone, unit, depthBias } from './print.js?v=20261214-cutouts';
-import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261214-cutouts';
-import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261214-cutouts';
+import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261214-hands';
+import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261214-hands';
+import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261214-hands';
+import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261214-hands';
+import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261214-hands';
+import { PaperFighter, loadPaper, printCast, paperHeight, paperTone, unit, depthBias } from './print.js?v=20261214-hands';
+import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261214-hands';
+import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261214-hands';
 
 const wx = x => x - (COLS - 1) / 2, wz = y => y - (ROWS - 1) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -567,7 +567,8 @@ function updateActors(dt, live) {
   marker.position.set(wx(P.rx), .08, wz(P.ry));
   const span=clamp(camera.position.distanceTo(marker.position)*16/height,.53,.88);
   screenUp.setFromMatrixColumn(camera.matrixWorld,1);
-  marker.position.addScaledVector(screenUp,stateFor(P).lift*unit+paperHeight+.08+span*.47);
+  const pose = stateFor(P);
+  marker.position.addScaledVector(screenUp,pose.lift*unit+paperHeight+.08+span*.47);
   // Reserve the score strip at the top. Near it the pointer sits beside
   // the head, even if a fighter is lifted by a prop on the top row.
   projected.copy(marker.position).project(camera);
@@ -575,7 +576,9 @@ function updateActors(dt, live) {
   marker.material.map = side ? sideTag : aboveTag;
   if (side) {
     screenRight.setFromMatrixColumn(camera.matrixWorld,0);
-    marker.position.addScaledVector(screenUp,-.41-span*.48).addScaledVector(screenRight,.42+span*.51);
+    // At the top of the board the tag sits beside the raised fist.
+    const clearance = .42 + .40 * (pose.cheer || 0);
+    marker.position.addScaledVector(screenUp,-.41-span*.48).addScaledVector(screenRight,clearance+span*.51);
   } else if (!reducedMotion) marker.position.addScaledVector(screenUp,Math.sin(clock*5)*.032);
   marker.scale.set(span,.85*span,1);
 }

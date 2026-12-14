@@ -30,9 +30,15 @@
     </g>
     <g transform="translate(35 -22)">
       <path fill="#46465d" d="M208 174q32-26 70 0l23 45q-29 49-62 38Z"/>
-      <path fill="#fba976" d="M213 181q27-2 53 4-6-20 14-31-13-37 7-38 17-2 21 26 23-1 20 20 13 33-23 44-15 33-69 47Z"/>
-    <path stroke-width="5" fill="none" d="M279 154q31 3 21 15q-4 7-14 4m25-13h16m-18 18h15"/>
-    <path fill="#342234" stroke-width="3" d="M264 230l7-23-11 6 5-18 11 11 10 9Z"/>
+      <path fill="#ffb581" d="M234 205 Q259 204 268 177 L308 190 Q298 241 253 252Z"/>
+      <path fill="#cd6a43" stroke="none" d="M299 202 Q285 233 254 245 L253 235 Q276 220 299 202Z"/>
+      <path fill="#342234" stroke="none" d="M264 211L276 204L275 215L287 216L267 232L270 220L261 223Z"/>
+    <g data-hand="Thumb" transform="translate(297 168) rotate(-4) scale(1.1)">
+      <path fill="#ffb581" stroke="#20162f" stroke-width="8" d="M-32 23 Q-46 4-32-13 C-21-25-30-34-29-48 C-28-63-13-64-6-54 Q3-43 2-22 L23-23 C39-23 44-12 38-3 Q47 7 37 17 Q41 30 27 36 C7 44-19 40-32 23Z"/>
+      <path fill="#df7650" stroke="none" d="M-36 1 Q-28 24-7 26 Q8 36 34 21 Q33 33 17 34 Q-25 42-36 1Z"/>
+      <path fill="#ffdaa2" stroke="none" d="M-23-49 Q-18-59-11-48 L-9-36 Q-17-41-21-37Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="5.3" d="M2-22 Q-9-21-8-11 Q-7-3 5-3 H38 M6-3 C-8-3-10 15 6 16 L37 17 M8 16 Q-3 23 4 32 Q7 36 16 38"/>
+    </g>
     </g>
     <!-- The game uses these same two groups for the front of the paper figure. -->
     <g id="hutch-shirt">
@@ -51,11 +57,16 @@
     <!-- Near sleeve and tattooed forearm -->
     <path fill="#44445a" d="M95 177C43 140-17 192-10 245Q20 272 76 244Q72 203 95 177Z"/>
     <path fill="#2a293f" stroke="none" d="M-5 221q34 8 83-25l-8 37q-37 17-76 1Z"/>
-    <path fill="#fda571" d="M71 233Q74 259 50 290L-19 283L-9 225Q34 204 71 233Z"/>
-    <path fill="#30263c" stroke-width="4" d="M-3 250l9-22 10 9 6-12 13 17 8-11 15 20-16-4-10 11-13-12ZM45 256l19-7-5 17Z"/>
-    <g transform="translate(18 279) scale(1.12) translate(-60 -277)">
-      <path fill="#ffb581" d="M92 263q8 29-22 42q-18 8-30-4q-11 0-16-15-14-25 13-39q30-9 55 16Z"/>
-    <path fill="none" stroke-width="5" d="M78 260q-27-13-27 0q-1 10 13 14l5 2q4 12 15 10m-30-16-11 11m17 1-9 8"/>
+    <path fill="#ffb581" d="M-8 225 Q31 205 71 233 Q72 264 49 290 L-9 280Z"/>
+    <path fill="#ca6b46" stroke="none" d="M-4 228 L6 224 Q5 240 29 269 L-4 273Z"/>
+    <path fill="#31243b" stroke="none" d="M2 242L10 223L22 234L31 223L43 240L54 230L58 248L44 244L32 253L20 241L13 246L10 235Z"/>
+    <g data-hand="Fist" transform="translate(20 282) rotate(12) scale(1.15)">
+      <path fill="#ffb581" stroke="#20162f" stroke-width="7.5" d="M-19-21 C-32-17-38-5-35 11 Q-32 33-15 29 Q-5 39 7 31 Q24 35 27 18 C43 8 36-16 18-21 Q1-28-19-21Z"/>
+      <path fill="#df7650" stroke="none" d="M-31 0 Q-26 19-14 17 Q-3 24 7 19 Q19 25 29 11 L24 17 Q22 30 7 27 Q-4 35-14 25 Q-31 30-31 0Z"/>
+      <path fill="#ffdaa2" stroke="none" d="M-21-12 Q-11-20 3-18 Q-6-13-8-8 Q-19-4-21-12Z"/>
+      <path fill="#ffb581" stroke="none" d="M28 17 Q16 22 10 10 L2 9 C-10 8-10-6 1-9 Q13-12 20-5 L27-7Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="5" d="M28 17 Q16 22 10 10 L2 9 C-10 8-10-6 1-9 Q12-12 19-6"/>
+      <path fill="none" stroke="#20162f" stroke-width="4.7" d="M-15 29 Q-18 24-17 17 M7 31 Q4 26 5 20"/>
     </g>
     <g transform="translate(-1 -4)">
     <!-- Beard and ears -->

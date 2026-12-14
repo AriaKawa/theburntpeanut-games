@@ -1,6 +1,6 @@
 // Motion for the flat paper cast. Distances are in tiles, time in seconds,
 // and pose coordinates in illustration pixels from the middle of the soles.
-import { beginPrint, place, unit } from './print.js?v=20261214-cutouts';
+import { beginPrint, place, unit } from './print.js?v=20261214-hands';
 
 export const placeDuration=.36, landingTime=.158;
 const cycle = 2*Math.PI, {sin,cos,abs,max,min}=Math;
@@ -43,8 +43,9 @@ function advance(s,e,dt,time,reduced,celebrate,bombs) {
   s.motion=reduced ? 0 : approach(s.motion,Number(running),running?37:24,dt);
   if (s.motion<.002) s.motion=0;
   s.spin=(s.spin+dt*(3.2+s.motion*8.7+(e.speedBoost>0?3:0)))%cycle;
-  if(e.dir!==s.facing) {
-    s.from=s.facing; s.facing=e.dir;
+  const direction=celebrate?'down':e.dir;
+  if(direction!==s.facing) {
+    s.from=s.facing; s.facing=direction;
     s.turnLength=reverse[s.from]===s.facing ? .145:.116;
     s.turn=s.turnLength;
   }
@@ -158,43 +159,64 @@ function armPose(p,sign) {
     const phi=.56+.22*s.motion+1.39*follow+.045*idle;
     ex=sx+57*sin(theta); ey=sy-54*cos(theta);
     tx=ex+55*sin(phi); ty=ey-51*cos(phi);
-  }else{
+  } else {
+    // A foreshortened swing still needs room for a cuff. Bend around the
+    // elbow instead of pulling the fist straight through it on the upstroke.
     const sweep=back?-forward:forward;
     const towards=clamp(.45*s.motion+.55*sweep);
-    ex=sx+sign*(37+12*s.motion+3*idle);
+    ex=sx+sign*(35+10*s.motion+3*idle);
     ey=sy-40+11*s.motion-7*sweep;
-    tx=ex+sign*(7-48*towards+6*idle);
-    ty=ey-45+76*towards+11*s.motion-13*sweep+2*idle;
-    if(back) tx+=sign*15*towards;
+    const phi=sign*(.14+.10*idle-(back?1.81:2.18)*towards);
+    const length=46+4*towards-6*s.motion*(1-towards);
+    tx=ex+length*sin(phi); ty=ey-length*cos(phi);
   }
-  const gather=s.gather*(1-s.reach);
-  const reachWeight=1-(1-gather)*(1-s.reach);
-  const action=1-(1-reachWeight)*(1-s.fire)*(1-s.cheer);
+  // Finish closing both hands around the prop before easing them apart.
+  const reachWeight=1-(1-s.gather)*(1-s.reach);
+  const action=1-(1-reachWeight)*(1-s.fire);
+  // Measure the swing from the downward axis used in the drawings.
+  // Blend directions and lengths separately so the forearm cannot collapse
+  // and flip the fingers when a reach interrupts a stride.
+  let angle=Math.atan2(tx-ex,ey-ty);
+  let length=Math.hypot(tx-ex,ty-ey);
   if(action>.001){
     const handX=sign*(53+32*s.reach)+(side?13:0)+s.aim*s.reach;
-    let targetX=mix(handX,side?113:sign*84,s.fire);
-    let targetY=mix(128-82*s.reach,144,s.fire);
-    targetX=mix(targetX,sign*(tune.shoulders+55),s.cheer);
-    targetY=mix(targetY,241+idle*10,s.cheer);
+    const targetX=mix(handX,side?113:sign*84,s.fire);
+    const targetY=mix(128-82*s.reach,144,s.fire);
     joint(sx,sy,targetX,targetY,63,sign*.79);
-    ex=mix(ex,reach.x,action); ey=mix(ey,reach.y,action);
+    const dx=targetX-reach.x,dy=reach.y-targetY;
+    angle=mix(angle,Math.atan2(dx,dy),action);
+    length=mix(length,Math.hypot(dx,dy),action);
     tx=mix(tx,targetX,action); ty=mix(ty,targetY,action);
   }
-  a.sx=sx; a.sy=sy; a.ex=ex; a.ey=ey; a.tx=tx; a.ty=ty;
+  if(s.cheer){
+    const lift=ease(s.cheer);
+    // Lift outside the cheeks and keep both elbows clear of the eyes.
+    const spread=side ? 142 : min(tune.shoulders+85,176);
+    tx=mix(tx,sign*spread,lift);
+    ty=mix(ty,269+idle*10,lift);
+    angle=mix(angle,(side?1:-sign)*3.08,lift);
+    length=mix(length,67,lift);
+  }
+  // The elbow leads the hand when the wrist rolls up. Limit its outward
+  // travel to the edge of the shoulder arc and keep the forearm connected.
+  const offset=length*sin(angle);
+  ex=tx-offset;
+  if(abs(ex)>176) ex=Math.sign(ex)*(176+10*Math.tanh((abs(ex)-176)/10));
+  a.sx=sx; a.sy=sy; a.tx=ex+offset; a.ty=ty;
+  a.ex=ex;
+  a.ey=ty+length*cos(angle);
   a.shade=side&&sign>0 ? .64 : 1;
-  a.angle=sign*(.26*forward-.26*s.reach+.14*s.cheer);
-  a.size=(id==='peanut' ? .91 : id==='hutch' ? 1.11 : 1)+.064*forward;
+  a.angle=angle;
+  a.size=(id==='peanut' ? .94 : id==='hutch' ? 1.09 : .97)+.048*forward;
   a.sign=sign;
-  a.gripping=s.gather+s.reach>.32;
+  a.pose=reachWeight>.50?'Cup':back&&!s.cheer?'BackHand':'Fist';
 }
 function upper(id,a){
   link(id+'Sleeve',a.sx,a.sy,a.ex,a.ey,a.shade);
 }
 function fore(id,a){
   link(id+'Wrist',a.ex,a.ey,a.tx,a.ty,a.shade);
-  const flip=(id==='peanut'||id==='hutch')?-a.sign:a.sign;
-  const glove=a.gripping?'grip':'glove';
-  place(id==='peanut'?glove:id+'Hand',a.tx,a.ty,a.angle,flip*a.size,a.size,a.shade);
+  place(id+a.pose,a.tx,a.ty,a.angle,-a.sign*a.size,a.size,a.shade);
 }
 
 // Locations on the torso rotate around its lower attachment point.
