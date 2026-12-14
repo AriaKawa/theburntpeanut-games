@@ -68,7 +68,29 @@ export class Game{
  if(bot.think<=0&&this.bombs.filter(b=>b.owner===bot).length<2){const bomb={x:bot.x,y:bot.y,range:this.bombRange(bot),fuse:2.45},cells=rayCells(this.grid,bomb.x,bomb.y,bomb.range),useful=cells.some(p=>this.grid[p.y][p.x]>=2||(p.x===target.x&&p.y===target.y)),escape=useful?this.plan(bot,null,bomb):null;if(escape?.length&&this.plantBomb(bot)){bot.think=(patient?3.7:2.5)+this.random()*1.3;bot.goal=null;this.move(bot,...escape[0]);return;}}
  if(bot.goal&&(this.elapsed>bot.goalUntil||(bot.x===bot.goal.x&&bot.y===bot.goal.y)))bot.goal=null;let path=bot.goal?this.plan(bot,bot.goal):null;
  if(!path?.length){bot.goal=null;const candidates=[];for(let y=1;y<ROWS-1;y++)for(let x=1;x<COLS-1;x++){if(!this.walkable(x,y,bot)||hazards.has(key(x,y))||(x===bot.x&&y===bot.y))continue;const pickup=this.pickups.some(p=>p.x===x&&p.y===y),crates=rayCells(this.grid,x,y,this.bombRange(bot)).filter(p=>this.grid[p.y][p.x]>=2).length,dist=Math.abs(x-target.x)+Math.abs(y-target.y),travel=Math.abs(x-bot.x)+Math.abs(y-bot.y),score=(pickup?10:0)+crates*(patient?2.3:1.5)-dist*(aggressive?.8:.4)-travel*.25+(bot.previous?.x===x&&bot.previous?.y===y?-2:0);candidates.push({x,y,score});}candidates.sort((a,b)=>b.score-a.score);for(const goal of candidates){const route=this.plan(bot,goal);if(route?.length){bot.goal={x:goal.x,y:goal.y};bot.goalUntil=this.elapsed+2.3+this.random();path=route;break;}}}if(path?.length){bot.previous={x:bot.x,y:bot.y};this.move(bot,...path[0]);}}
- blast(x,y,range,owner,heat=0,kind='bomb'){const cells=rayCells(this.grid,x,y,range);this.emit('explosion',{x,y,heat,cells,kind});for(const p of cells){const tile=this.grid[p.y][p.x];if(tile===3){this.grid[p.y][p.x]=4;this.emit('crateDamage',p);}else if(tile>=2){this.grid[p.y][p.x]=0;if(owner===this.player)this.score+=20;this.emit('crate',p);if(this.random()<.35){const type=['range','speed','range','rpg'][this.lootCount++%4];this.pickups.push({...p,type});}}this.flames.push({...p,life:FLAME_DURATION,max:FLAME_DURATION,owner});const chain=this.bombAt(p.x,p.y);if(chain)this.explode(chain);}}
+ blast(x,y,range,owner,heat=0,kind='bomb'){
+   const cells=rayCells(this.grid,x,y,range);
+   this.emit('explosion',{x,y,heat,cells,kind});
+   for(const p of cells){
+     const tile=this.grid[p.y][p.x];
+     if(tile===3){
+       this.grid[p.y][p.x]=4;
+       this.emit('crateDamage',p);
+     }else if(tile>=2){
+       this.grid[p.y][p.x]=0;
+       if(owner===this.player)this.score+=20;
+       this.emit('crate',{...p,reinforced:tile===4});
+       if(this.random()<.35){
+         const type=['range','speed','range','rpg'][this.lootCount++%4];
+         this.pickups.push({...p,type});
+         this.emit('reveal',{...p,pickupType:type});
+       }
+     }
+     this.flames.push({...p,life:FLAME_DURATION,max:FLAME_DURATION,owner});
+     const chain=this.bombAt(p.x,p.y);
+     if(chain)this.explode(chain);
+   }
+ }
  explode(bomb){if(!this.bombs.includes(bomb))return;this.bombs=this.bombs.filter(b=>b!==bomb);this.blast(bomb.x,bomb.y,bomb.range,bomb.owner,bomb.heat);}
  fireRpg(owner=this.player){if(this.status!=='playing'||!owner.alive||!owner.rpgAmmo||owner.rpgCooldown>0)return false;const [dx,dy]=DIRS[['up','right','down','left'].indexOf(owner.dir)]??DIRS[2];owner.rpgAmmo--;owner.rpgCooldown=.6;this.rockets.push({x:owner.x,y:owner.y,dx,dy,owner,life:3});this.emit('rpgFire',{owner,x:owner.x,y:owner.y,dir:owner.dir});return true;}
  updateRockets(dt){for(const r of [...this.rockets]){r.life-=dt;let impact=false;const steps=Math.ceil(dt*9/.15);for(let i=0;i<steps&&!impact;i++){const oldX=Math.round(r.x),oldY=Math.round(r.y);r.x+=r.dx*dt*9/steps;r.y+=r.dy*dt*9/steps;const x=Math.round(r.x),y=Math.round(r.y),tile=this.grid[y]?.[x];if(tile===1||tile===undefined||tile>=2){r.x=oldX;r.y=oldY;impact=true;}else if(this.bombAt(x,y)||[this.player,...this.bots].some(e=>e!==r.owner&&e.alive&&e.x===x&&e.y===y)){r.x=x;r.y=y;impact=true;}}if(impact||r.life<=0){this.rockets=this.rockets.filter(n=>n!==r);if(impact)this.blast(Math.round(r.x),Math.round(r.y),1,r.owner,.3,'rpg');}}}
@@ -90,10 +112,22 @@ export class Game{
    }
    if(this.status!=='playing')return;
    dt=Math.min(dt,.05);this.elapsed+=dt;this.time-=dt;for(const e of [this.player,...this.bots]){
-   e.inv=Math.max(0,e.inv-dt);e.rpgCooldown=Math.max(0,(e.rpgCooldown??0)-dt);e.speedBoost=Math.max(0,(e.speedBoost??0)-dt);
+   e.inv=Math.max(0,e.inv-dt);e.rpgCooldown=Math.max(0,(e.rpgCooldown??0)-dt);
+   const boosted=e.speedBoost>0;
+   e.speedBoost=Math.max(0,(e.speedBoost??0)-dt);
+   if(boosted&&!e.speedBoost&&e===this.player&&e.alive)this.emit('slow',{player:true});
    e.moveTime=this.travel(e,dt);
  }
  if(input.dx||input.dy)this.move(this.player,input.dx||0,input.dy||0);
- this.updateWalls(dt);if(this.status!=='playing')return;this.updateRockets(dt);for(const b of this.bots)this.think(b,dt);for(const b of [...this.bombs]){b.fuse-=dt;if(b.fuse<=0)this.explode(b);}for(const f of this.flames){f.life-=dt;for(const e of [this.player,...this.bots])if(e.x===f.x&&e.y===f.y)this.hit(e,'blast',f.owner);}this.flames=this.flames.filter(f=>f.life>0);this.pickups=this.pickups.filter(p=>{const collector=[this.player,...this.bots].find(e=>e.alive&&p.x===e.x&&p.y===e.y);if(collector){if(p.type==='range')collector.rangeUp=Math.min(3,(collector.rangeUp??0)+1);if(p.type==='speed')collector.speedBoost=10;if(p.type==='rpg')collector.rpgAmmo=Math.min(6,(collector.rpgAmmo??0)+3);if(collector===this.player)this.score+=75;else collector.think=Math.max(0,collector.think-.75);this.emit('pickup',{x:p.x,y:p.y,pickupType:p.type,player:collector===this.player,owner:collector,entity:collector});return false;}return true;});
+ this.updateWalls(dt);if(this.status!=='playing')return;this.updateRockets(dt);for(const b of this.bots)this.think(b,dt);
+ for(const b of [...this.bombs]){
+   const before=b.fuse;
+   b.fuse-=dt;
+   if(b.fuse<=0)this.explode(b);
+   else if((before>.68&&b.fuse<=.68)||(before>.28&&b.fuse<=.28)){
+     this.emit('tick',{owner:b.owner,x:b.x,y:b.y,final:b.fuse<=.28});
+   }
+ }
+ for(const f of this.flames){f.life-=dt;for(const e of [this.player,...this.bots])if(e.x===f.x&&e.y===f.y)this.hit(e,'blast',f.owner);}this.flames=this.flames.filter(f=>f.life>0);this.pickups=this.pickups.filter(p=>{const collector=[this.player,...this.bots].find(e=>e.alive&&p.x===e.x&&p.y===e.y);if(collector){if(p.type==='range')collector.rangeUp=Math.min(3,(collector.rangeUp??0)+1);if(p.type==='speed')collector.speedBoost=10;if(p.type==='rpg')collector.rpgAmmo=Math.min(6,(collector.rpgAmmo??0)+3);if(collector===this.player)this.score+=75;else collector.think=Math.max(0,collector.think-.75);this.emit('pickup',{x:p.x,y:p.y,pickupType:p.type,player:collector===this.player,owner:collector,entity:collector});return false;}return true;});
  if(this.status!=='playing')return;if(this.time<=0){this.time=0;this.status='lost';this.damageReason='timer';this.emit('lost',{reason:'timer'});}else if(this.bots.every(b=>!b.alive)){this.score+=500+Math.ceil(this.time)*10;this.status=this.round===3?'won':'roundWon';this.emit(this.status);}}
 }

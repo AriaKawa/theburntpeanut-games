@@ -1,13 +1,13 @@
 // Bungerman 3D • instanced Blender scenery and the original arcade rules.
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261214-countdown';
-import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261214-countdown';
-import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261214-countdown';
-import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261214-countdown';
-import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261214-countdown';
-import { PaperFighter, loadPaper, printCast, paperHeight, unit, depthBias } from './print.js?v=20261214-countdown';
-import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261214-countdown';
-import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261214-countdown';
+import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261214-sound';
+import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261214-sound';
+import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261214-sound';
+import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261214-sound';
+import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261214-sound';
+import { PaperFighter, loadPaper, printCast, paperHeight, unit, depthBias } from './print.js?v=20261214-sound';
+import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261214-sound';
+import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261214-sound';
 
 const wx = x => x - (COLS - 1) / 2, wz = y => y - (ROWS - 1) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));

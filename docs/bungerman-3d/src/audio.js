@@ -1,43 +1,142 @@
-// Small procedural arcade sound bank: no downloads or loading delay.
+import { createEffects, sampleRate } from './sounds.js?v=20261214-sound';
+
+// UI and in-game effects share a limiter. Music has its own output and mute.
 export class ArcadeAudio {
- constructor(){this.enabled=true;this.context=null;this.voices=0;this.last=new Map();}
- unlock(force=false){if(!this.enabled&&!force)return;try{if(!this.context){this.context=new(window.AudioContext||window.webkitAudioContext)();this.master=this.context.createGain();this.master.gain.value=this.enabled?.65:0;this.master.connect(this.context.destination);}if(this.context.state==='suspended')this.context.resume()?.catch(()=>{});}catch{}}
- setEnabled(value){this.enabled=value;if(this.master)this.master.gain.setValueAtTime(value?.65:0,this.context.currentTime);}
- tone(freq,duration=.07,type='square',volume=.035,end,delay=0){const c=this.context;if(!this.enabled||!c||c.state!=='running'||this.voices>=32)return;const t=c.currentTime+delay,o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(end)o.frequency.exponentialRampToValueAtTime(end,t+duration);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(volume,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(this.master);this.voices++;o.onended=()=>{o.disconnect();g.disconnect();this.voices--;};o.start(t);o.stop(t+duration+.01);}
- noise(duration=.15,volume=.05,frequency=900){const c=this.context;if(!this.enabled||!c||c.state!=='running'||this.voices>=32)return;const n=c.createBufferSource(),g=c.createGain(),f=c.createBiquadFilter();if(!this.buffer){this.buffer=c.createBuffer(1,c.sampleRate,c.sampleRate);const data=this.buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;}n.buffer=this.buffer;f.type='lowpass';f.frequency.value=frequency;g.gain.setValueAtTime(volume,c.currentTime);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+duration);n.connect(f);f.connect(g);g.connect(this.master);this.voices++;n.onended=()=>{n.disconnect();f.disconnect();g.disconnect();this.voices--;};n.start();n.stop(c.currentTime+duration);}
- play(kind){if(!this.enabled||!this.context||this.context.state!=='running')return;const now=this.context.currentTime,gap=kind==='hover'?.07:kind==='step'?.16:.045;if(now-(this.last.get(kind)??-Infinity)<gap)return;this.last.set(kind,now);const t=(...args)=>this.tone(...args),n=(...args)=>this.noise(...args),melody=(notes,spacing=.07)=>notes.forEach((f,i)=>t(f,.16,'triangle',.055,undefined,i*spacing));
- switch(kind){
- case 'hover':t(760,.035,'sine',.018,950);break;
- case 'click':t(390,.055,'triangle',.04,220);break;
- case 'select':melody([440,660]);break;
- case 'map':t(300,.08,'triangle',.045,600);n(.04,.015,1800);break;
- case 'back':melody([440,300]);break;
- case 'open':melody([330,495,660]);break;
- case 'ready':melody([523,784]);break;
- case 'unready':melody([523,349]);break;
- case 'join':melody([392,523,784]);break;
- case 'countdown':t(660,.12,'square',.025);break;
- case 'start':melody([392,523,659,1046],.065);break;
- case 'pause':melody([440,330]);break;
- case 'resume':melody([330,440]);break;
- case 'fullscreen':t(300,.13,'sine',.035,800);break;
- case 'step':n(.035,.012,400);t(95,.04,'triangle',.014,65);break;
- case 'drop':t(180,.12,'triangle',.08,65);n(.045,.035,700);break;
- case 'explosion':n(.3,.13,1800);t(85,.3,'triangle',.12,24);break;
- case 'rpgFire':n(.22,.075,2600);t(210,.18,'sawtooth',.03,45);break;
- case 'crateDamage':n(.09,.06,1900);t(220,.07,'triangle',.035,100);break;
- case 'crate':n(.19,.07,3200);t(130,.12,'triangle',.04,40);break;
- case 'hit':t(520,.18,'sawtooth',.04,90);n(.1,.05,2200);break;
- case 'death':t(320,.3,'triangle',.055,45);break;
- case 'range':melody([440,660,880,1320]);break;
- case 'speed':n(.08,.025,3000);melody([600,800,1100],.045);break;
- case 'rpg':t(180,.07,'square',.03);t(420,.1,'triangle',.05,undefined,.09);break;
- case 'pickup':melody([880,1175]);break;
- case 'empty':case 'blocked':case 'error':t(120,.1,'square',.025,90);break;
- case 'overtime':melody([440,220,440,220],.16);break;
- case 'wallClose':n(.25,.08,650);t(70,.25,'triangle',.09,25);break;
- case 'win':melody([440,554,659,880],.1);break;
- case 'lost':melody([330,220,110],.15);break;
- }
- }
+  constructor() {
+    this.enabled = true;
+    this.context = null;
+    this.clips = createEffects();
+    this.voices = new Set();
+    this.last = new Map();
+    this.hidden = document.hidden;
+  }
+
+  unlock() {
+    if (!this.context) {
+      try {
+        const c = new (window.AudioContext || window.webkitAudioContext)({latencyHint:'interactive'});
+        const limiter = c.createDynamicsCompressor();
+        limiter.threshold.value = -8;
+        limiter.knee.value = 5;
+        limiter.ratio.value = 14;
+        limiter.attack.value = .002;
+        limiter.release.value = .11;
+        limiter.connect(c.destination);
+        this.output = limiter;
+        this.context = c;
+      } catch { return; } // A browser without web audio can still play.
+    }
+    const c = this.context;
+    if (c.state === 'suspended' || c.state === 'interrupted') {
+      this.gesture = performance.now();
+      c.resume().catch(() => {});
+    }
+  }
+
+  setEnabled(value, confirm = false) {
+    if (this.enabled === value) return;
+    this.stop();
+    if (confirm && !value) this.play('off');
+    this.enabled = value;
+    if (confirm && value) this.play('on');
+  }
+
+  setHidden(value) {
+    this.hidden = value;
+    if (value) this.stop();
+  }
+
+  stop(worldOnly = false) {
+    if (!this.context) return;
+    const now = this.context.currentTime;
+    for (const {source, gain, world} of this.voices) {
+      if (worldOnly && !world) continue;
+      gain.gain.setTargetAtTime(0, now, .003);
+      source.stop(now + .014);
+    }
+    if (!worldOnly) this.last.clear();
+  }
+
+  play(name, {volume=1, pan=0, rate=1, delay=0, world=false, gap=.04, key=name} = {}) {
+    const c = this.context;
+    if (!this.enabled || !c || this.hidden || !this.clips.has(name)) return;
+    // A first tap can arrive while resume() is still pending. Schedule it on
+    // the audio clock, but never accumulate idle game sounds in a blocked tab.
+    if (c.state !== 'running' && !(performance.now() - this.gesture < 400)) return;
+    const now = c.currentTime;
+    if (now - (this.last.get(key) ?? -Infinity) < gap) return;
+    if (this.voices.size >= (volume < .7 ? 16 : 24)) return;
+    this.last.set(key, now);
+
+    let clip = this.clips.get(name);
+    if (clip instanceof Float32Array) {
+      const buffer = c.createBuffer(1, clip.length, sampleRate);
+      buffer.copyToChannel(clip, 0);
+      this.clips.set(name, buffer);
+      clip = buffer;
+    }
+    const source = c.createBufferSource();
+    const gain = c.createGain();
+    source.buffer = clip;
+    source.playbackRate.value = rate;
+    gain.gain.value = volume * .76;
+    source.connect(gain);
+    const panner = pan && c.createStereoPanner ? c.createStereoPanner() : null;
+    if (panner) {
+      panner.pan.value = pan;
+      gain.connect(panner);
+      panner.connect(this.output);
+    } else gain.connect(this.output);
+    const voice = {source, gain, world};
+    this.voices.add(voice);
+    source.onended = () => {
+      this.voices.delete(voice);
+      source.disconnect();
+      gain.disconnect();
+      panner?.disconnect();
+    };
+    source.start(now + delay);
+    return true;
+  }
+
+  step(surface, boosted) {
+    this.play(surface, {world:true, gap:.095, volume:boosted ? .72 : .56, rate:.94 + Math.random()*.12});
+  }
+
+  onEvent(ev, game) {
+    const p = game.player;
+    const local = ev.player || ev.owner === p;
+    const dx = (ev.x ?? p.rx) - p.rx, dy = (ev.y ?? p.ry) - p.ry;
+    const distance = Math.hypot(dx,dy);
+    const pan = local ? 0 : Math.max(-.68, Math.min(.68, dx*.12));
+    const level = local ? 1 : Math.max(.31, 1-distance*.073);
+    // Player cues stay centered and cannot be suppressed by the same event
+    // on a rival. Group simultaneous debris so a busy board stays legible.
+    const at = (name, volume=1, delay=0, rate=1, gap=.06) =>
+      this.play(name, {world:true, volume:volume*level, pan, delay, rate, gap, key:local ? 'p-'+name : name});
+    const vary = () => .93 + .14*Math.random();
+    switch (ev.type) {
+      case 'drop': at('drop',local ? 1 : .67); break;
+      case 'tick': if (local || distance<3.5) at('tick', local ? .82 : .49, 0, ev.final ? 1.26 : 1, .12); break;
+      case 'explosion': at(ev.kind==='rpg' ? 'impact' : 'explosion', .94, 0, vary()); break;
+      case 'rpgFire': at('rpgFire', local ? 1 : .76); break;
+      case 'crateDamage': at('crateDamage',1,.045,vary()); break;
+      case 'crate': at(ev.reinforced ? 'crateMetal' : 'crate',1,.058,vary()); break;
+      case 'reveal': at('reveal',.91,.235); break;
+      case 'pickup': {
+        const kind = ['range','speed','rpg'].includes(ev.pickupType) ? ev.pickupType : 'pickup';
+        at(kind, local ? 1 : .42, 0, local ? 1 : .78);
+        break;
+      }
+      case 'slow': at('slow'); break;
+      case 'empty': case 'blocked': at(ev.type,.86,0,1,.15); break;
+      case 'hit': at('hit',local ? 1.08 : .73,.035,local ? 1 : 1.22); break;
+      case 'death': at('death',local ? 1 : .73,.145,local ? .92 : 1.28); break;
+      case 'overtime': at('overtime'); break;
+      case 'wallWarning': if (ev.ring>1) at('wallWarning'); break;
+      case 'wallClose': at('wallClose'); break;
+      case 'lost': at('lost',1,ev.reason==='timer' ? 0 : .38); break;
+      case 'roundWon': case 'won': at(ev.type==='won' ? 'win' : 'roundWon',1,.32); break;
+    }
+  }
 }
