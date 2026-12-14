@@ -1,7 +1,7 @@
 // A small GPU stage composites all moving paper pieces in one ordered draw.
 // Each player gets one cell. The match camera samples that cell on a flat card.
 import * as THREE from 'three';
-import { pieces } from './parts.js?v=20261214-sound';
+import { pieces } from './parts.js?v=20261214-cutouts';
 
 const columns = 3, rows = 2, span = 512, base = 64;
 const maxParts = 32 * columns * rows;
@@ -140,7 +140,7 @@ function ink(shader){
   `);
 }
 const toLens=new THREE.Vector3(),up=new THREE.Vector3();
-const paperTone={garden:0xfff9ef,foundry:0xffeadb,neon:0xebeaff};
+export const paperTone={garden:0xfff9ef,foundry:0xffeadb,neon:0xebeaff};
 
 export class PaperFighter extends THREE.Mesh {
   constructor(slot){

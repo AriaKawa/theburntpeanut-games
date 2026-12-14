@@ -1,13 +1,13 @@
 // Bungerman 3D • instanced Blender scenery and the original arcade rules.
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261214-sound';
-import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261214-sound';
-import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261214-sound';
-import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261214-sound';
-import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261214-sound';
-import { PaperFighter, loadPaper, printCast, paperHeight, unit, depthBias } from './print.js?v=20261214-sound';
-import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261214-sound';
-import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261214-sound';
+import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261214-cutouts';
+import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261214-cutouts';
+import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261214-cutouts';
+import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261214-cutouts';
+import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261214-cutouts';
+import { PaperFighter, loadPaper, printCast, paperHeight, paperTone, unit, depthBias } from './print.js?v=20261214-cutouts';
+import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261214-cutouts';
+import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261214-cutouts';
 
 const wx = x => x - (COLS - 1) / 2, wz = y => y - (ROWS - 1) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -18,12 +18,15 @@ let hemi, sun, fill, rim, composer, bloom;
 const loader = new THREE.TextureLoader();
 
 // ---------- textures ----------
-function loadTex(name, pixel = false) {
-  const t = loader.load('assets/' + name + '.webp');
-  t.colorSpace = THREE.SRGBColorSpace;
-  if (pixel) { t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; }
-  else t.anisotropy = 8;
-  return t;
+async function loadPickups() {
+  await Promise.all(Object.keys(PICKUPS).map(async type => {
+    const url = new URL(`../assets/art/${type}-print.svg`, import.meta.url);
+    url.search = new URL(import.meta.url).search;
+    const map = await loader.loadAsync(url.href);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.name = 'Paper ' + type;
+    PICKUPS[type].map = map;
+  }));
 }
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement('canvas');
@@ -41,7 +44,6 @@ const radial = (stops, size = 128) => canvasTex(size, size, (c, s) => {
   c.fillStyle = g; c.fillRect(0, 0, s, s);
 });
 let glowTex, fireTex, smokeTex, shadowTex, scorchTex, hatchTex, sparkTex, aoTex;
-const ICONS = {};
 
 const SUN_DIR = new THREE.Vector3(-.51, 1, -.34).normalize(); // high enough that shadows sit beside the feet
 const SKY_SUN = new THREE.Vector3(-.42, .2, -.88).normalize(); // the sun drawn low in the sky, behind the board
@@ -118,7 +120,7 @@ class IllustratedOutput extends OutputPass {
 }
 
 export async function loadKit() {
-  await Promise.all([loadIslands(),loadPaper()]);
+  await Promise.all([loadIslands(),loadPaper(),loadPickups()]);
 }
 export function init(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -171,7 +173,7 @@ export function init(canvas) {
     c.filter = 'blur(8px)'; c.fillStyle = 'rgba(18,11,42,.72)';
     c.fillRect(s * .2, s * .2, s * .6, s * .6);
   });
-  for (const k of ['range', 'rpg', 'speed']) ICONS[k] = loadTex(k + '-pixel', true);
+  for (const art of Object.values(PICKUPS)) renderer.initTexture(art.map);
   planeGeo = new THREE.PlaneGeometry(1, 1);
   debrisGeo = new THREE.BoxGeometry(.16, .12, .16);
 
@@ -627,24 +629,33 @@ function makeRocket() {
   scene.add(g);
   return g;
 }
+// Measure the silhouettes by eye. The tall bottle and diagonal drawing need
+// more of a tile than the square blue lozenge to carry the same visual weight.
+const PICKUPS = {
+  range: { size: .70, color: '#5aa8ff' },
+  speed: { size: .88, color: '#7dff8a' },
+  rpg:   { size: .94, color: '#ffad42' }
+};
 function makePickup() {
-  const g = new THREE.Group();
-  const icon = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .28, side: THREE.DoubleSide, toneMapped: false }));
-  icon.castShadow = true;
-  icon.position.y = .05;
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  halo.scale.set(1.2, 1.2, 1);
-  const pad = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  pad.rotation.x = -Math.PI / 2; pad.scale.set(1, 1, 1);
-  const token = new THREE.Mesh(new THREE.CylinderGeometry(.393,.393,.098,32).rotateX(Math.PI/2),new THREE.MeshStandardMaterial({color:'#131935',roughness:.28,metalness:.22}));
-  const bezel = new THREE.Mesh(new THREE.TorusGeometry(.379,.031,6,40),new THREE.MeshBasicMaterial());
-  bezel.position.z=.05; token.add(bezel); g.add(icon, token, halo);
-  icon.renderOrder=2;
-  g.userData = { icon, halo, pad, token, bezel };
-  scene.add(g, pad);
-  return g;
+  const ink = new THREE.MeshBasicMaterial({
+    map: PICKUPS.range.map, fog: false, transparent: true, alphaTest: .21
+  });
+  // Keep the lower edge clear of foreground crates, behind the fighters.
+  ink.onBeforeCompile = shader => depthBias(shader, { value: 1.0 });
+  ink.shadowSide = THREE.DoubleSide;
+  const card = new THREE.Mesh(planeGeo, ink);
+  card.name = 'Paper pickup';
+  card.castShadow = true;
+  card.renderOrder = 1;
+
+  const shadow = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({
+    map: shadowTex, transparent: true, depthWrite: false
+  }));
+  shadow.rotation.x = -Math.PI / 2;
+  card.userData = { shadow, item: null, born: 0 };
+  scene.add(card, shadow);
+  return card;
 }
-const PICKUP_COLOR = { range: '#5aa8ff', rpg: '#ffad42', speed: '#7dff8a' };
 function makeWarning() {
   const decal = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: hatchTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
   decal.rotation.x = -Math.PI / 2;
@@ -668,7 +679,7 @@ function syncPool(list, store, make, keyOf = o => o) {
   return out;
 }
 function hideView(v) {
-  if (v.isObject3D) { v.visible = false; v.userData.shadow && (v.userData.shadow.visible = false); v.userData.pad && (v.userData.pad.visible = false); }
+  if (v.isObject3D) { v.visible = false; v.userData.shadow && (v.userData.shadow.visible = false); }
   else { v.decal.visible = false; v.ghost.visible = false; }
 }
 const stores = { bombs: { map: new Map(), free: [] }, rockets: { map: new Map(), free: [] }, pickups: { map: new Map(), free: [] }, warnings: { map: new Map(), free: [] } };
@@ -679,7 +690,6 @@ const stores = { bombs: { map: new Map(), free: [] }, rockets: { map: new Map(),
 let warmed=false;
 function warmEffects() {
   const examples=[makeBomb(),makeRocket(),makePickup(),makeWarning()];
-  examples[2].userData.icon.material.map=ICONS.range;
   const groupNames=['bombs','rockets','pickups','warnings'];
   const samples=[
     pools.fire[0],pools.spark[0],pools.smoke[0],pools.debris[0],
@@ -761,20 +771,37 @@ function updateRockets(dt) {
 }
 
 function updatePickups() {
-  for (const [p, g] of syncPool(game.pickups, stores.pickups, makePickup)) {
-    const { icon, halo, pad, token, bezel } = g.userData, col = PICKUP_COLOR[p.type] ?? '#fff';
-    if (icon.material.map !== ICONS[p.type]) { icon.material.map = ICONS[p.type]; icon.material.needsUpdate = true; }
-    g.visible = pad.visible = true;
-    g.position.set(wx(p.x), .5 + Math.sin(clock * 3 + p.x) * .08, wz(p.y));
-    token.quaternion.copy(camera.quaternion);
-    bezel.material.color.set(col).multiplyScalar(1.7);
-    icon.position.set(0,0,.062).applyQuaternion(camera.quaternion);
-    icon.quaternion.copy(camera.quaternion);
-    if (!reducedMotion) icon.rotateZ(Math.sin(clock * 2.4 + p.x) * .1);
-    icon.scale.set(.621, .621, 1);
-    halo.material.color.set(col); halo.material.opacity = .45 + Math.sin(clock * 6) * .15;
-    pad.material.color.set(col); pad.material.opacity = .5;
-    pad.position.set(wx(p.x), .014, wz(p.y));
+  screenUp.setFromMatrixColumn(camera.matrixWorld, 1);
+  // Shallower angles show more of the front wall above the floor.
+  const extraLift = .155 * smooth((screenUp.y - .55) / .27);
+  for (const [p, card] of syncPool(game.pickups, stores.pickups, makePickup)) {
+    const data = card.userData, { shadow } = data;
+    const art = PICKUPS[p.type];
+    if (data.item !== p) {
+      data.item = p;
+      data.born = clock;
+      card.material.map = art.map;
+      card.material.color.set(paperTone[game.mapId]).multiplyScalar(1.15);
+    }
+    // Spring out of the broken box, then float at a steady height relative
+    // to a fighter's soles, even in the overhead view. Keep the shadow planted.
+    const phase = clock * 3.05 + p.x * 1.91 + p.y * 2.47;
+    const wave = reducedMotion ? 0 : Math.sin(phase);
+    const age = reducedMotion ? 1 : clock - data.born;
+    const rise = smooth(age / .24);
+    const hop = Math.sin(Math.PI * clamp(age / .44)) ** 2;
+    const size = art.size * (.38 + .62 * rise + .09 * hop);
+    const lift = .08 + (.42 + extraLift + .064 * wave) * rise + .16 * hop;
+    const x = wx(p.x), z = wz(p.y);
+    card.visible = shadow.visible = true;
+    card.position.set(x, .10, z).addScaledVector(screenUp, lift);
+    card.quaternion.copy(camera.quaternion);
+    if (!reducedMotion) card.rotateZ(.072 * Math.cos(phase) - .15 * hop);
+    card.scale.setScalar(size);
+
+    shadow.position.set(x, .016, z);
+    shadow.scale.set(size * (.94 - .09 * wave), size * .46, 1);
+    shadow.material.opacity = .70 - .14 * wave - .26 * hop;
   }
 }
 
@@ -957,7 +984,7 @@ export function onEvent(ev) {
       break;
     case 'pickup': {
       if(ev.owner) stateFor(ev.owner).pickup=.36;
-      const col = PICKUP_COLOR[ev.pickupType] ?? '#fff';
+      const col = PICKUPS[ev.pickupType]?.color ?? '#fff';
       for (let i = 0; i < 14; i++) emitSpark(x, .5, z, 2, col, .5);
       popup({ range: 'Range Up', rpg: 'RPG +3', speed: 'Speed up' }[ev.pickupType] ?? '+75', ev.x, ev.y, col);
       break;
