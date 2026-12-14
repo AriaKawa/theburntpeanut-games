@@ -239,6 +239,42 @@ output{font-variant-numeric:tabular-nums;letter-spacing:.04em}
 #toast{opacity:0;position:absolute;top:17%;left:50%;translate:-50%;white-space:nowrap;font-size:clamp(17px,3.2dvh,32px);padding:.38em 1em;color:#ffdf4f;z-index:5;pointer-events:none;transition:opacity .18s,scale .18s;scale:.83}
 #toast.visible{opacity:1;scale:1}
 
+/* Round start. Keep the arena and the player's spawn visible. */
+#countdown{
+  position:absolute;inset:0;z-index:2;display:grid;place-items:center;pointer-events:none;
+  background:radial-gradient(ellipse,#0e164421 15%,#080e343b 85%);
+}
+#countdown.go{background:none}
+.count-badge{
+  position:relative;isolation:isolate;display:grid;place-items:center;
+  font-size:clamp(68px,min(21.5dvh,31vw),224px);line-height:1;
+  width:1.62em;height:1.4em;rotate:-5deg;
+}
+.count-badge .sunburst{
+  z-index:-1;inset:0;filter:drop-shadow(0 .018em #fffbe1) drop-shadow(0 .034em #110c32) drop-shadow(0 .04em .05em #160e3894);
+}
+.count-badge .sunburst::after{
+  background:radial-gradient(#bafaff4d 1px,transparent 1.5px) 0 0/6px 6px,
+    repeating-conic-gradient(from 5deg,#38dfff55 0deg,transparent 11deg 20deg),
+    radial-gradient(ellipse,#173892 12%,#1266da 61%,#5bf3ff 100%);
+}
+#count-round{
+  position:absolute;top:2%;font-size:.155em;text-transform:uppercase;letter-spacing:.065em;
+  border-radius:.29em;border:.13em solid #1b153d;padding:.19em .68em;white-space:nowrap;
+  background:linear-gradient(#ff6251,#e31e49);box-shadow:inset 0 .08em #ffb783,0 .11em #191036;
+  text-shadow:0 .09em #84153e;
+}
+#count-beat{
+  margin-top:.095em;color:#ffde32;paint-order:stroke fill;-webkit-text-stroke:.085em #191234;
+  text-shadow:0 .045em #ea6d18;filter:drop-shadow(0 .043em #180f34);
+}
+#countdown.go .count-badge{width:1.93em}
+#countdown.go #count-beat{font-size:.71em;color:#afff57;text-shadow:0 .05em #19b17b}
+@media(prefers-reduced-motion:no-preference){
+  #countdown.go{animation:count-exit .16s .39s ease-in both}
+  @keyframes count-exit{to{opacity:0;scale:1.08}}
+}
+
 /* Accessible overlays */
 .overlay,dialog::backdrop{position:absolute;inset:0;z-index:6;background:#061033ad;backdrop-filter:blur(6px)}
 .overlay{display:flex;align-items:center;justify-content:center}

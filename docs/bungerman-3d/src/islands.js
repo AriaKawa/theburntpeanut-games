@@ -1,6 +1,6 @@
 // The same local-space meshes drive all views. Instances only store transforms.
 import * as THREE from 'three';
-import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js?v=20261214-hutch';
+import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js?v=20261214-countdown';
 
 export const kit = Object.create(null);
 const meshes = new Set();

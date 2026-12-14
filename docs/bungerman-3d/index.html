@@ -9,7 +9,7 @@
 <title>Bungerman 3D</title>
 <link rel="icon" href="assets/art/star.svg" type="image/svg+xml">
 <link rel="preload" href="assets/art/LilitaOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="style.css?v=20261214-hutch">
+<link rel="stylesheet" href="style.css?v=20261214-countdown">
 </head>
 <body class="menu-up loading">
 <svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -41,6 +41,13 @@
     <button id="pause" class="tool" aria-label="Pause" disabled><svg><use href="#pause-bars"/></svg></button>
   </header>
 
+  <div id="countdown" role="status" aria-live="assertive" aria-atomic="true" hidden>
+    <div class="count-badge">
+      <span class="sunburst" aria-hidden="true"></span>
+      <span id="count-round"></span>
+      <span id="count-beat"></span>
+    </div>
+  </div>
   <div id="toast" role="status" aria-live="polite"></div>
   <section id="menu" aria-label="Match setup">
     <div class="panel" aria-hidden="true"></div>
@@ -129,7 +136,7 @@
     <button class="big-button" hidden>Reload</button>
   </div>
 </main>
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=20261214-hutch"}}</script>
-<script type="module" src="src/main.js?v=20261214-hutch"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=20261214-countdown"}}</script>
+<script type="module" src="src/main.js?v=20261214-countdown"></script>
 </body>
 </html>

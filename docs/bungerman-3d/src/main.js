@@ -1,8 +1,8 @@
 // Bungerman 3D • arcade rules and a Three.js arena with a paper cast.
-import { Game, CAST } from './engine.js?v=20261214-hutch';
-import * as view from './scene.js?v=20261214-hutch';
-import { ArcadeAudio } from './audio.js?v=20261214-hutch';
-import { ArcadeMusic } from './music.js?v=20261214-hutch';
+import { Game, CAST } from './engine.js?v=20261214-countdown';
+import * as view from './scene.js?v=20261214-countdown';
+import { ArcadeAudio } from './audio.js?v=20261214-countdown';
+import { ArcadeMusic } from './music.js?v=20261214-countdown';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game');
@@ -79,10 +79,10 @@ function play() {
   view.setGame(game);
   game.start();
   begin();
-  sfx('start');
 }
 function begin() {
-  screen = 'playing'; pendingState = null; keys.length = 0;
+  screen = 'playing'; pendingState = null; resetInput();
+  prev = null; // Start or resume with a fresh frame timestamp.
   document.body.classList.remove('menu-up');
   $('#game-back').setAttribute('aria-label','Back to match setup');
   $('#menu').hidden = true; $('#state').hidden = true;
@@ -113,12 +113,12 @@ function showState(kind) {
 }
 $('#state-go').onclick = () => {
   if (stateKind === 'paused') { sfx('resume'); begin(); }
-  else if (stateKind === 'roundWon') { game.next(); view.setGame(game); sfx('start'); begin(); }
+  else if (stateKind === 'roundWon') { game.next(); view.setGame(game); begin(); }
   else play();
 };
 $('#state-menu').onclick = () => { sfx('back'); showMenu(); };
 function pause() {
-  if (screen === 'playing' && game.status === 'playing') { sfx('pause'); showState('paused'); }
+  if (screen === 'playing' && (game.status === 'playing' || game.status === 'countdown')) { sfx('pause'); showState('paused'); }
   else if (screen === 'paused') { sfx('resume'); begin(); }
 }
 $('#pause').onclick = pause;
@@ -158,7 +158,7 @@ function resetInput() {
 canvas.addEventListener('pointerdown', e => {
   if (screen !== 'playing') return;
   canvas.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: false });
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, canTap: game.status === 'playing' });
   if (stickId === null && e.pointerType !== 'mouse') {
     stickId = e.pointerId;
     stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.classList.add('on');
@@ -176,7 +176,7 @@ canvas.addEventListener('pointermove', e => {
 function endPointer(e) {
   const p = pointers.get(e.pointerId); if (!p) return;
   pointers.delete(e.pointerId);
-  if (e.type==='pointerup' && !p.moved && performance.now() - p.t < 350) plant();
+  if (e.type==='pointerup' && p.canTap && !p.moved && performance.now() - p.t < 350) plant();
   if (e.pointerId === stickId) { stickId = null; stickDir = null; stick.classList.remove('on'); stick.firstElementChild.style.transform = ''; }
 }
 canvas.addEventListener('pointerup', endPointer);
@@ -229,13 +229,37 @@ function events() {
 }
 
 // ---------- HUD ----------
+const countdown = $('#countdown');
+const badge = $('.count-badge');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function announceBeat(beat) {
+  if (!beat) return;
+  const go = beat === 'GO!';
+  $('#count-beat').textContent = beat;
+  countdown.classList.toggle('go', go);
+  sfx(go ? 'start' : 'countdown');
+  if (reduceMotion.matches) return;
+  badge.animate([
+    { transform: 'scale(.72) rotate(-6deg)' },
+    { transform: 'scale(1.08) rotate(2deg)', offset: .54 },
+    { transform: 'none' }
+  ], { duration: 235, easing: 'ease-out' });
+}
 const last = {};
 const set = (k, v, fn) => { if (last[k] !== v) { last[k] = v; fn(v); } };
 function hud() {
   const P = game.player;
   set('score', game.score, v => $('#score').textContent = String(v).padStart(5, '0'));
   set('best', Math.max(best, game.score), v => $('#best').textContent = String(v).padStart(5, '0'));
-  set('round', game.round, v => $('#round').textContent = v + '/3');
+  set('round', game.round, v => {
+    $('#round').textContent = v + '/3';
+    $('#count-round').textContent = 'Round ' + v;
+  });
+  const beat = game.status === 'countdown' ? Math.ceil(game.countdown - 1e-9)
+    : game.status === 'playing' && game.elapsed < .55 ? 'GO!' : '';
+  // Pausing hides the cue without replaying the sound on resume.
+  set('countVisible', screen === 'playing' && !!beat, v => countdown.hidden = !v);
+  set('beat', beat, announceBeat);
   const t = Math.ceil(game.time);
   set('time', t, v => { $('#timer').textContent = v; $('#timer').classList.toggle('low', v <= 25); });
   const rivals = game.bots.map(b => b.character + (b.alive ? '' : '-out')).join();
@@ -293,12 +317,13 @@ document.body.classList.remove('loading');
 const warm = performance.now()+1600;
 let prev = null, wasFrozen=false;
 function frame(now) {
-  const dt = prev === null ? 0 : Math.max(0,Math.min((now - prev) / 1000, .05));
+  const elapsed = prev === null ? 0 : Math.max(0, (now - prev) / 1000);
+  const dt = Math.min(elapsed, .05);
   prev = now;
   const running = screen === 'playing' || screen === 'state';
-  if (screen === 'playing' && game.status === 'playing') {
+  if (screen === 'playing') {
     const d = heldDirection();
-    game.update(dt, d ? { dx: d[0], dy: d[1] } : {});
+    game.update(elapsed, d ? { dx: d[0], dy: d[1] } : {});
   }
   events();
   if (pendingState && screen === 'playing') { stateDelay -= dt; if (stateDelay <= 0) { const k = pendingState; pendingState = null; showState(k); } }

@@ -12,8 +12,12 @@ export class Game{
  constructor(character='peanut',seed=9187,mapId='garden'){this.character=character;this.mapId=MAPS.some(m=>m.id===mapId)?mapId:'garden';this.random=rng(seed);this.score=0;this.round=1;this.status='ready';this.events=[];this.serial=0;this.setup();}
  emit(type,data={}){this.events.push({type,...data});}
  setup(){this.grid=Array.from({length:ROWS},(_,y)=>Array.from({length:COLS},(_,x)=>steelAt(this.mapId,x,y)?1:0));const spawns=SPAWNS.slice(0,4+(this.round>1?1:0)+(this.round>2?1:0));this.safeZones=spawns.map(([x,y])=>({x,y}));const eligible=[];for(let y=1;y<ROWS-1;y++)for(let x=1;x<COLS-1;x++)if(this.grid[y][x]===0&&!spawns.some(([sx,sy])=>Math.abs(sx-x)+Math.abs(sy-y)<=2))eligible.push({x,y});for(let i=eligible.length-1;i>0;i--){const j=Math.floor(this.random()*(i+1));[eligible[i],eligible[j]]=[eligible[j],eligible[i]];}const filled=Math.round(eligible.length*.72);eligible.slice(0,filled).forEach((p,i)=>this.grid[p.y][p.x]=i<Math.round(filled*.25)?3:2);
- this.player={x:1,y:1,rx:1,ry:1,cooldown:0,hp:1,inv:1.2,alive:true,character:this.character,face:1,dir:'down',walk:0,rangeUp:0,rpgAmmo:0,rpgCooldown:0,speedBoost:0};const rivals=Object.keys(CAST).filter(c=>c!==this.character);this.bots=spawns.slice(1,4+(this.round>1?1:0)+(this.round>2?1:0)).map(([x,y],i)=>({x,y,rx:x,ry:y,cooldown:.45+i*.1,alive:true,character:rivals[i%rivals.length],hp:1,inv:0,face:-1,dir:'down',walk:0,rangeUp:0,rpgAmmo:0,rpgCooldown:0,speedBoost:0,personality:i%3,think:2+i*.7,decision:.25+i*.07,goal:null,goalUntil:0,previous:null}));this.bombs=[];this.rockets=[];this.wallWarnings=[];this.closedRing=0;this.nextWallAt=25;this.lootCount=0;this.rain=[];this.rainClock=0;this.overtime=false;this.rainOwner={environment:true};this.flames=[];this.pickups=[];this.time=80-this.round*5;this.elapsed=0;this.damageReason='';this.status='ready';}
- start(){if(this.status==='ready')this.status='playing';}
+ this.player={x:1,y:1,rx:1,ry:1,cooldown:0,hp:1,inv:1.2,alive:true,character:this.character,face:1,dir:'down',walk:0,rangeUp:0,rpgAmmo:0,rpgCooldown:0,speedBoost:0};const rivals=Object.keys(CAST).filter(c=>c!==this.character);this.bots=spawns.slice(1,4+(this.round>1?1:0)+(this.round>2?1:0)).map(([x,y],i)=>({x,y,rx:x,ry:y,cooldown:.45+i*.1,alive:true,character:rivals[i%rivals.length],hp:1,inv:0,face:-1,dir:'down',walk:0,rangeUp:0,rpgAmmo:0,rpgCooldown:0,speedBoost:0,personality:i%3,think:2+i*.7,decision:.25+i*.07,goal:null,goalUntil:0,previous:null}));this.bombs=[];this.rockets=[];this.wallWarnings=[];this.closedRing=0;this.nextWallAt=25;this.lootCount=0;this.rain=[];this.rainClock=0;this.overtime=false;this.rainOwner={environment:true};this.flames=[];this.pickups=[];this.time=80-this.round*5;this.elapsed=0;this.countdown=0;this.damageReason='';this.status='ready';}
+ start(){
+   if(this.status!=='ready')return;
+   this.countdown=3;
+   this.status='countdown';
+ }
  next(){if(this.status!=='roundWon')return;this.round++;this.setup();this.start();}
  bombAt(x,y){return this.bombs.find(b=>b.x===x&&b.y===y);}
  walkable(x,y,entity){return this.grid[y]?.[x]===0&&!this.bombAt(x,y)&&!this.bots.some(b=>b!==entity&&b.alive&&b.x===x&&b.y===y)&&!(entity!==this.player&&this.player.alive&&this.player.x===x&&this.player.y===y);}
@@ -74,7 +78,18 @@ export class Game{
  if(this.wallWarnings.length){for(const w of this.wallWarnings)w.delay-=dt;if(this.wallWarnings[0].delay<=0){const cells=this.wallWarnings.map(({x,y})=>({x,y})),covered=new Set(cells.map(p=>key(p.x,p.y)));this.wallWarnings=[];this.closedRing++;for(const p of cells)this.grid[p.y][p.x]=1;this.bombs=this.bombs.filter(b=>!covered.has(key(b.x,b.y)));this.pickups=this.pickups.filter(p=>!covered.has(key(p.x,p.y)));this.flames=this.flames.filter(p=>!covered.has(key(p.x,p.y)));this.rockets=this.rockets.filter(p=>!covered.has(key(Math.round(p.x),Math.round(p.y))));for(const e of [this.player,...this.bots])if(e.alive&&covered.has(key(e.x,e.y))){e.inv=0;e.hp=1;this.hit(e,'wall',null);}this.emit('wallClose',{cells,ring:this.closedRing});}}
  if(!this.wallWarnings.length&&this.closedRing<5&&this.time<=this.nextWallAt){const ring=this.closedRing+1,cells=[];for(let y=ring;y<ROWS-ring;y++)for(let x=ring;x<COLS-ring;x++)if(Math.min(x,y,COLS-1-x,ROWS-1-y)===ring&&this.grid[y][x]!==1)cells.push({x,y,delay:1.5,maxDelay:1.5});this.wallWarnings=cells;this.nextWallAt-=5;this.emit('wallWarning',{cells:cells.map(p=>({...p})),ring});}
  }
- update(dt,input={}){if(this.status!=='playing')return;dt=Math.min(dt,.05);this.elapsed+=dt;this.time-=dt;for(const e of [this.player,...this.bots]){
+ update(dt,input={}){
+   // The count uses real foreground seconds. No part of the match, including
+   // spawn protection or bot delays, advances before the first playable frame.
+   if(this.status==='countdown'){
+     this.countdown=Math.max(0,this.countdown-dt);
+     if(this.countdown>1e-9)return;
+     this.countdown=0;
+     this.status='playing';
+     dt=0;
+   }
+   if(this.status!=='playing')return;
+   dt=Math.min(dt,.05);this.elapsed+=dt;this.time-=dt;for(const e of [this.player,...this.bots]){
    e.inv=Math.max(0,e.inv-dt);e.rpgCooldown=Math.max(0,(e.rpgCooldown??0)-dt);e.speedBoost=Math.max(0,(e.speedBoost??0)-dt);
    e.moveTime=this.travel(e,dt);
  }
