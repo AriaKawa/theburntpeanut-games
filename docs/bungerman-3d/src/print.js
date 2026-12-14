@@ -1,7 +1,7 @@
 // A small GPU stage composites all moving paper pieces in one ordered draw.
 // Each player gets one cell. The match camera samples that cell on a flat card.
 import * as THREE from 'three';
-import { pieces } from './parts.js?v=20261213-motion';
+import { pieces } from './parts.js?v=20261214-hutch';
 
 const columns = 3, rows = 2, span = 512, base = 64;
 const maxParts = 32 * columns * rows;

@@ -1,13 +1,13 @@
 // Bungerman 3D • instanced Blender scenery and the original arcade rules.
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261213-motion';
-import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261213-motion';
-import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261213-motion';
-import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261213-motion';
-import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261213-motion';
-import { PaperFighter, loadPaper, printCast, paperHeight, unit, depthBias } from './print.js?v=20261213-motion';
-import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261213-motion';
-import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261213-motion';
+import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261214-hutch';
+import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261214-hutch';
+import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261214-hutch';
+import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261214-hutch';
+import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261214-hutch';
+import { PaperFighter, loadPaper, printCast, paperHeight, unit, depthBias } from './print.js?v=20261214-hutch';
+import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261214-hutch';
+import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261214-hutch';
 
 const wx = x => x - (COLS - 1) / 2, wz = y => y - (ROWS - 1) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));

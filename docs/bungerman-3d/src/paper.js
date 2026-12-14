@@ -1,6 +1,6 @@
 // Motion for the flat paper cast. Distances are in tiles, time in seconds,
 // and pose coordinates in illustration pixels from the middle of the soles.
-import { beginPrint, place, unit } from './print.js?v=20261213-motion';
+import { beginPrint, place, unit } from './print.js?v=20261214-hutch';
 
 export const placeDuration=.36, landingTime=.158;
 const cycle = 2*Math.PI, {sin,cos,abs,max,min}=Math;
@@ -12,7 +12,7 @@ const pulse=(t,peak,end)=>ease(t/peak)*(1-ease((t-peak)/(end-peak)));
 const reverse={up:'down',down:'up',left:'right',right:'left'};
 const cast={
   peanut:{stride:1.83,hips:33,shoulders:59,bounce:1.04,head:1},
-  hutch: {stride:2.02,hips:42,shoulders:81,bounce:.73,head:.90},
+  hutch: {stride:2.02,hips:68,shoulders:124,bounce:.73,head:.92},
   ninja: {stride:1.91,hips:33,shoulders:62,bounce:.97,head:.91},
   tpain: {stride:1.95,hips:34,shoulders:64,bounce:.90,head:.94}
 };
@@ -123,7 +123,8 @@ function leg(p,sign){
   const shade=side&&sign>0 ? .58 : 1;
   const hx=hipX+sign*tune.hips*(side ? .29:1);
   const hy=hipY-3;
-  const tx=side ? sign*(27-22*s.motion)+strideX : sign*(tune.hips+8+.105*lift);
+  const stance=id==='hutch'?40:27;
+  const tx=side ? sign*mix(stance,5,s.motion)+strideX : sign*(tune.hips+8+.105*lift);
   const ty=32+.77*lift-depth*.155;
   const mirror=s.dir==='left'?-1:1;
   if(sign<0) {
@@ -147,7 +148,7 @@ function armPose(p,sign) {
   const {s,id,tune,side,back,shoulderY,shoulderX,beat,idle}=p;
   const a=arms[sign<0?0:1];
   const forward=sign*beat;
-  const sx=shoulderX+sign*tune.shoulders*(side ? .60 : .94);
+  const sx=shoulderX+sign*tune.shoulders*(side ? (id==='hutch' ? .40 : .60) : .94);
   const sy=shoulderY+sign*beat*4;
   let ex,ey,tx,ty;
   if(side){
@@ -182,7 +183,7 @@ function armPose(p,sign) {
   a.sx=sx; a.sy=sy; a.ex=ex; a.ey=ey; a.tx=tx; a.ty=ty;
   a.shade=side&&sign>0 ? .64 : 1;
   a.angle=sign*(.26*forward-.26*s.reach+.14*s.cheer);
-  a.size=(id==='peanut' ? .91 : 1)+.064*forward;
+  a.size=(id==='peanut' ? .91 : id==='hutch' ? 1.11 : 1)+.064*forward;
   a.sign=sign;
   a.gripping=s.gather+s.reach>.32;
 }
@@ -217,7 +218,13 @@ function chest(p){
     place('pin',propX,capY+16,tilt,1,1);
     return;
   }
-  place(id+(back?'Rear':'Body'),x,y-13,lean,side ? .94:1,1.03);
+  if(id==='hutch'){
+    // Give the broad hem room above the shoes on the way down to a drop.
+    const shirt=side?'hutchSide':back?'hutchRear':'hutchBody';
+    place(shirt,x,y-13+8*s.bend,lean*.58,1,1.01);
+  }else{
+    place(id+(back?'Rear':'Body'),x,y-13,lean,side ? .94:1,1.03);
+  }
   if(id==='tpain'&&!back){
     place('chain',x+18-lean*84,y+80,lean+.17*p.beat+.06*p.idle,.99,.99);
   }
