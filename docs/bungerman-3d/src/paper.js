@@ -1,6 +1,6 @@
 // Motion for the flat paper cast. Distances are in tiles, time in seconds,
 // and pose coordinates in illustration pixels from the middle of the soles.
-import { beginPrint, place, unit } from './print.js?v=20261214-hands';
+import { beginPrint, place, unit } from './print.js?v=20261214-stride';
 
 export const placeDuration=.36, landingTime=.158;
 const cycle = 2*Math.PI, {sin,cos,abs,max,min}=Math;
@@ -97,7 +97,9 @@ function stride(phase,length,foot){
   foot.x=phase<contact ? half-phase*length :
     mix(-half,half,ease(swing))-length*(1-contact)*swing*(1-swing)*(1-2*swing);
   foot.y=arc*arc*(41+12*cos(swing*Math.PI));
-  foot.roll=-.62*sin(swing*cycle)*arc+.09*cos(cycle*(phase+.16));
+  // Ease onto the toe, swing through and lead with the heel. Leave the
+  // sole level throughout ground contact, including both transitions.
+  foot.roll=-.60*sin(swing*cycle)*arc;
 }
 const shoes=[{},{}];
 const reach={};
@@ -124,22 +126,36 @@ function leg(p,sign){
   const shade=side&&sign>0 ? .58 : 1;
   const hx=hipX+sign*tune.hips*(side ? .29:1);
   const hy=hipY-3;
-  const stance=id==='hutch'?40:27;
+  const stance=id==='hutch'?48:38;
   const tx=side ? sign*mix(stance,5,s.motion)+strideX : sign*(tune.hips+8+.105*lift);
-  const ty=32+.77*lift-depth*.155;
+  const size=(side ? .94:1)+depth*.0011;
+  const roll=side ? foot.roll*s.motion : sign*.075*lift/41;
+  const ty=32*size+.82*lift-depth*.155;
+  // Centre the contact shadow under the outsole, ahead of the ankle.
+  const soleX=tx+(side ? 16 : sign*(back ? 2:7))*size;
   const mirror=s.dir==='left'?-1:1;
   if(sign<0) {
-    s.lx=mirror*tx*unit; s.lz=depth*.18*unit; s.lw=1-clamp(lift/39);
+    s.lx=mirror*soleX*unit; s.lz=depth*.18*unit; s.lw=1-clamp(lift/39);
   } else {
-    s.rx=mirror*tx*unit; s.rz=depth*.18*unit; s.rw=1-clamp(lift/39);
+    s.rx=mirror*soleX*unit; s.rz=depth*.18*unit; s.rw=1-clamp(lift/39);
   }
-  const roll=side ? foot.roll*s.motion : sign*(-.04+.085*lift/41);
-  const k=side ? 1 : sign*(back ? .2:.39);
-  joint(hx,hy,tx,ty,55,k);
+  if(side){
+    // While crouching the ankle can pass through hip height. A two-link
+    // solve flips its bend there. Ease the knee forward as the foot passes
+    // underneath and keep its clearance above the ankle through the lift.
+    const dx=tx-hx;
+    const lead=(30+.40*lift)*(1-ease(abs(dx)/132));
+    reach.x=(hx+tx)*.5+lead;
+    reach.y=ty+Math.hypot((hy-ty)*.45,18)+.007*lead*dx+.18*lift;
+  } else {
+    joint(hx,hy,tx,ty,55,sign*(back ? .2:.39));
+  }
   link(id+'Leg',hx,hy,reach.x,reach.y,shade);
-  link(id+'Leg',reach.x,reach.y,tx,ty,shade,.95);
-  const size=(side ? .94:1)+depth*.0016;
-  place(id+(side?'Shoe':back?'Heel':'Toe'),tx,ty,roll,size,size,shade);
+  link(id+'Shin',reach.x,reach.y,tx,ty,shade);
+  // Left travel already mirrors the full print. Keep both profiles
+  // pointing forward and pair only the toe and heel views at the ankle.
+  const shoe=side ? (sign<0?'Shoe':'Inner') : (back?'Heel':'Toe');
+  place(id+shoe,tx,ty,roll,(side?1:sign)*size,size,shade);
 }
 
 // Pendulum swing for running. Named wrist and elbow targets for actions
@@ -155,9 +171,13 @@ function armPose(p,sign) {
   if(side){
     // Drive the forearm slightly behind the shoulder on each change of direction.
     const follow=sign*cos((s.cycle+.032)*cycle)*s.motion;
-    const theta=-.32-.18*s.motion+.99*forward+.055*idle;
-    const phi=.56+.22*s.motion+1.39*follow+.045*idle;
-    ex=sx+57*sin(theta); ey=sy-54*cos(theta);
+    // Fold the elbow as the fist passes the hips so the wrist clears the
+    // rising shoe. Preserve the backswing on both sides of the stride.
+    const pass=s.motion*(1-follow*follow);
+    const rest=1-s.motion;
+    const theta=-.64+(.28+.34*sign)*rest+.93*forward+.055*idle;
+    const phi=.78+(.29+.08*sign)*rest+1.39*follow+.36*pass+.045*idle;
+    ex=sx+57*sin(theta); ey=sy-54*cos(theta)+22*pass+5+2*rest;
     tx=ex+55*sin(phi); ty=ey-51*cos(phi);
   } else {
     // A foreshortened swing still needs room for a cuff. Bend around the

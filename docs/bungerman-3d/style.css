@@ -131,12 +131,13 @@ h2::after{transform:scaleX(-1) skewX(-33deg)}
 .character:nth-child(3){rotate:-1deg}
 .character:nth-child(4){rotate:3deg}
 .sticker{
-  position:absolute;inset:-17% -7% 19%;pointer-events:none;overflow:hidden;
+  position:absolute;inset:-21% -7% 19%;pointer-events:none;overflow:hidden;
 }
 .sticker img{
-  position:absolute;width:220%;height:auto;left:-60%;bottom:-22%;scale:.5;transform-origin:50% 100%;transition:transform .18s ease;
+  position:absolute;width:184%;height:auto;left:-42%;bottom:3%;scale:.5;transform-origin:50% 100%;transition:transform .18s ease;
   filter:drop-shadow(.22em .44em #331b4666);
 }
+[data-character="hutch"] .sticker img{width:198%;left:-49%;bottom:4%}
 .character span,.map span{
   font-size:clamp(11px,calc(4.2 * var(--u)),34px);text-transform:uppercase;letter-spacing:.026em;
   display:grid;place-items:center;position:absolute;bottom:-1px;left:-1px;right:-1px;height:25%;

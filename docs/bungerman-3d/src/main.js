@@ -1,9 +1,9 @@
 // Bungerman 3D • arcade rules and a Three.js arena with a paper cast.
-import { Game, CAST } from './engine.js?v=20261214-hands';
-import * as view from './scene.js?v=20261214-hands';
-import { ArcadeAudio } from './audio.js?v=20261214-hands';
-import { ArcadeMusic } from './music.js?v=20261214-hands';
-import { stateFor } from './paper.js?v=20261214-hands';
+import { Game, CAST } from './engine.js?v=20261214-stride';
+import * as view from './scene.js?v=20261214-stride';
+import { ArcadeAudio } from './audio.js?v=20261214-stride';
+import { ArcadeMusic } from './music.js?v=20261214-stride';
+import { stateFor } from './paper.js?v=20261214-stride';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game');
