@@ -1,13 +1,13 @@
 // Bungerman 3D • instanced Blender scenery and the original arcade rules.
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261214-stride';
-import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261214-stride';
-import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261214-stride';
-import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261214-stride';
-import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261214-stride';
-import { PaperFighter, loadPaper, printCast, paperHeight, paperTone, unit, depthBias } from './print.js?v=20261214-stride';
-import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261214-stride';
-import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261214-stride';
+import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js?v=20261214-hands';
+import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js?v=20261214-hands';
+import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js?v=20261214-hands';
+import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js?v=20261214-hands';
+import { COLS, ROWS, CAST, FLAME_DURATION } from './engine.js?v=20261214-hands';
+import { PaperFighter, loadPaper, printCast, paperHeight, paperTone, unit, depthBias } from './print.js?v=20261214-hands';
+import { stateFor, drawFighter, placeDuration, landingTime } from './paper.js?v=20261214-hands';
+import { loadKit as loadIslands, kit, ownsGeometry, themes as WORLD, paintFloor, landscape } from './islands.js?v=20261214-hands';
 
 const wx = x => x - (COLS - 1) / 2, wz = y => y - (ROWS - 1) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));

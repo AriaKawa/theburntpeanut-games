@@ -15,18 +15,20 @@
     <!-- Bent legs. The trailing heel lifts first. -->
     <path fill="#8f422a" d="M140 259 Q134 305 80 305 L76 327 Q149 335 168 274Z M180 273 Q180 319 213 354 L235 339 Q206 305 207 266Z"/>
     <g data-shoe="Inner" transform="translate(73 317) rotate(24) scale(1.02)">
-      <path fill="#2378ff" stroke="none" d="M-35 16 Q-37 3-32-13 Q-35-32-21-28 Q-11-23-3-25 Q5-37 17-30 L35-15 C57-18 70-6 69 10 Q70 24 53 27 Q38 31 9 29 L-20 29 Q-34 29-35 16Z"/>
-      <path fill="#1645b5" stroke="none" d="M-33-18 Q-16-18-8-8 L1 5 Q19 10 41-1 L43 17 H-36Z"/>
-      <path fill="#62beff" stroke="none" d="M-26-24 Q-12-18-3-21 Q7-32 14-26 L19-21 Q8-24 3-16 Q-11-12-26-19Z"/>
-      <path fill="#ffcf32" stroke="none" d="M-23-9 L-13-6 -5 4 -17 4Z"/>
-      <path fill="none" stroke="#fffef6" stroke-width="5.7" d="M8-12 L16-17 M18-4 L26-9"/>
-      <path fill="#fffef6" stroke="none" d="M30 13 Q28-7 44-15 Q71-13 69 11 L64 17Z"/>
-      <path fill="#bccdf4" stroke="none" d="M35 14 Q54 12 64 0 L69 9 L66 18Z"/>
-      <path fill="none" stroke="#20162f" stroke-width="4.8" d="M30 13 Q28-7 44-15"/>
-      <path fill="#fffef6" stroke="none" d="M-35 10 C-7 11 38 20 69 6 Q72 25 50 27 Q35 31 10 29 H-25 Q-35 29-35 17Z"/>
-      <path fill="#bccdf4" stroke="none" d="M-33 16 Q-26 23 10 23 Q58 25 68 13 Q65 28 39 29 L-26 30 Q-35 30-33 16Z"/>
-      <path fill="none" stroke="#20162f" stroke-width="5" d="M-35 10 C-7 11 38 20 69 6"/>
-      <path fill="none" stroke="#20162f" stroke-width="7.6" d="M-35 16 Q-37 3-32-13 Q-35-32-21-28 Q-11-23-3-25 Q5-37 17-30 L35-15 C57-18 70-6 69 10 Q70 24 53 27 Q38 31 9 29 L-20 29 Q-34 29-35 16Z"/>
+      <path fill="#2378ff" stroke="none" d="M-36 15 C-38 2-37 -9-31 -17 Q-27 -24-18 -23 Q-5 -15 7 -21 Q13 -31 22 -27 C31 -23 41 -11 53 -7 C64 -4 71 2 70 10 C70 22 66 29 55 30 L-27 30 C-34 30-36 24-36 15Z"/>
+      <path fill="#1645b5" stroke="none" d="M-36 15 C-8 19 38 21 70 10 L68 3 C40 13-6 11-37 5Z"/>
+      <path fill="#7cc6ff" stroke="none" d="M-31 -15 Q-27 -21-19 -20 Q-6 -12 7 -18 Q13 -27 20 -24 Q14 -18 9 -12 Q-4 -7-20 -13 Q-27 -13-31 -15Z"/>
+      <path fill="#ffcf32" stroke="#20162f" stroke-width="4.4" d="M-27 8 Q-14 9-2 2 Q2 0 4 3 Q5 6 1 8 Q-12 15-28 14Z"/>
+      <path fill="#ffcf32" stroke="#20162f" stroke-width="4.4" d="M-34 -10 Q-31 -22-19 -22 L-20 -10 Q-27 -7-34 -10Z"/>
+      <path fill="#fffef6" stroke="none" d="M53 -7 C64 -4 71 2 70 10 L45 18 Q38 2 53 -7Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="4.6" d="M45 18 Q38 2 53 -7"/>
+      <path fill="#1645b5" stroke="none" d="M21 -25 Q37 -17 52 -5 L47 3 Q32 -9 16 -17Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="8.6" d="M28 -19 L23 -12 M36 -14 L31 -7 M44 -8 L40 -2"/>
+      <path fill="none" stroke="#fffef6" stroke-width="4" d="M28 -19 L23 -12 M36 -14 L31 -7 M44 -8 L40 -2"/>
+      <path fill="#fffef6" stroke="none" d="M-36 15 C-8 19 38 21 70 10 C70 22 66 29 55 30 L-27 30 C-34 30-36 24-36 15Z"/>
+      <path fill="#bccdf4" stroke="none" d="M-35 23 Q-10 27 36 27 Q60 26 69 18 C68 25 64 29 55 30 L-27 30 C-33 30-35 27-35 23Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="4.6" d="M-36 15 C-8 19 38 21 70 10"/>
+      <path fill="none" stroke="#20162f" stroke-width="7.6" d="M-36 15 C-38 2-37 -9-31 -17 Q-27 -24-18 -23 Q-5 -15 7 -21 Q13 -31 22 -27 C31 -23 41 -11 53 -7 C64 -4 71 2 70 10 C70 22 66 29 55 30 L-27 30 C-34 30-36 24-36 15Z"/>
     </g>
     <!-- Peanut shell -->
     <path fill="#db7924" d="M96 104Q133 53 204 76q54 16 49 68c-1 28-31 39-24 65c11 39 7 67-25 81q-36 18-79-5c-57-36-10-74-26-104Q73 143 96 104Z"/>
@@ -61,36 +63,43 @@
     <!-- Swinging arm and glove -->
     <path fill="#994b30" d="M130 200Q76 166 48 211L70 225Q90 198 118 221"/>
     <g data-hand="Fist" transform="translate(49 232) rotate(29) scale(.96)">
-      <path fill="#fffefa" stroke="#20162f" stroke-width="7" d="M-25-18 Q-31-31-23-36 Q-2-43 22-37 Q31-33 26-17 L19-10 H-19Z"/>
-      <path fill="#b6cdf7" stroke="none" d="M-23-31 Q-21-25-1-25 L19-27 L21-17 L-19-14Z"/>
-      <path fill="#fffefa" stroke="#20162f" stroke-width="7.5" d="M-19-21 Q-4-27 16-22 C31-18 36-9 36 5 Q36 25 17 27 Q7 38-9 31 C-26 35-37 23-36 5 Q-36-13-19-21Z"/>
-      <path fill="#c5d7ff" stroke="none" d="M-32-1 Q-25 20-9 19 Q6 25 16 17 Q27 16 32 4 Q32 22 16 23 Q6 34-9 27 Q-34 31-32-1Z"/>
-      <path fill="#ffffff" stroke="none" d="M-23-10 Q-14-21 5-17 Q8-14 0-12 Q-10-11-16-5 Q-23-3-23-10Z"/>
-      <path fill="none" stroke="#20162f" stroke-width="4.9" d="M-9 31 Q-13 25-12 17 M17 27 Q14 23 14 15"/>
+      <path fill="#fffefa" stroke="#20162f" stroke-width="7" d="M-25 -18 Q-31 -31-23 -36 Q-2 -43 22 -37 Q31 -33 26 -17 L19 -10 H-19Z"/>
+      <path fill="#b6cdf7" stroke="none" d="M-23 -31 Q-21 -25-1 -25 L19 -27 L21 -17 L-19 -14Z"/>
+      <path fill="#fffefa" stroke="none" d="M-34 12 Q-34 22-31 27 Q-28 32-22 31 Q-19 35-13 35 Q-8 35-7 32 Q-4 37 2 36 Q7 36 8 32 Q11 35 16 34 Q21 33 22 28 C29 27 35 20 35 10 C36 -1 33 -10 25 -16 Q14 -24-2 -24 Q-20 -24-28 -18 C-34 -12-35 0-34 12Z"/>
+      <path fill="#c9d8f6" stroke="none" d="M-34 12 Q-34 22-31 27 Q-28 32-22 31 Q-19 35-13 35 Q-8 35-7 32 Q-4 37 2 36 Q7 36 8 32 Q11 35 16 34 Q21 33 22 28 C29 27 35 20 35 10 Q30 21 21 22 Q12 25 2 24 Q-12 25-22 22 Q-31 20-34 12Z"/>
+      <path fill="#ffffff" stroke="none" d="M-25 -13 Q-17 -20-3 -19 Q2 -18 0 -15 Q-11 -14-19 -8 Q-25 -6-25 -13Z"/>
+      <path fill="none" stroke="#ffffff" stroke-width="3.6" d="M-27 8 Q-23 5-20 7 M-14 6 Q-10 3-7 5 M-1 5 Q3 2 6 4"/>
+      <path fill="none" stroke="#20162f" stroke-width="4.4" d="M-20 30 Q-20 25-19 21 M-7 32 Q-7 26-7 22 M8 32 Q8 27 8 23"/>
+      <path fill="none" stroke="#20162f" stroke-width="4.6" d="M22 28 Q20 17 29 6"/>
+      <path fill="none" stroke="#20162f" stroke-width="7.5" d="M-34 12 Q-34 22-31 27 Q-28 32-22 31 Q-19 35-13 35 Q-8 35-7 32 Q-4 37 2 36 Q7 36 8 32 Q11 35 16 34 Q21 33 22 28 C29 27 35 20 35 10 C36 -1 33 -10 25 -16 Q14 -24-2 -24 Q-20 -24-28 -18 C-34 -12-35 0-34 12Z"/>
     </g>
     <!-- Raised thumb -->
     <path fill="#9c4b25" d="M228 221q30 3 40-28l19 8q-5 43-53 44"/>
     <g data-hand="Thumb" transform="translate(293 169) rotate(-6) scale(.96)">
       <path fill="#fffefa" stroke="#20162f" stroke-width="7" d="M-38 15 Q-26 19-6 37 Q-11 54-24 50 Q-38 46-46 34 Q-50 24-38 15Z"/>
       <path fill="#b6cdf7" stroke="none" d="M-43 28 Q-35 38-16 40 Q-19 52-35 41 Q-45 35-43 28Z"/>
-      <path fill="#fffefa" stroke="#20162f" stroke-width="8" d="M-32 23 Q-46 4-32-13 C-21-25-30-34-29-48 C-28-63-13-64-6-54 Q3-43 2-22 L23-23 C39-23 44-12 38-3 Q47 7 37 17 Q41 30 27 36 C7 44-19 40-32 23Z"/>
-      <path fill="#c5d7ff" stroke="none" d="M-36 1 Q-28 24-7 26 Q8 36 34 21 Q33 33 17 34 Q-25 42-36 1Z"/>
-      <path fill="#ffffff" stroke="none" d="M-23-49 Q-18-59-11-48 L-9-36 Q-17-41-21-37Z"/>
-      <path fill="none" stroke="#20162f" stroke-width="5.3" d="M2-22 Q-9-21-8-11 Q-7-3 5-3 H38 M6-3 C-8-3-10 15 6 16 L37 17 M8 16 Q-3 23 4 32 Q7 36 16 38"/>
+      <path fill="#fffefa" stroke="none" d="M-31 22 Q-43 5-32 -12 C-25 -22-31 -34-29 -48 C-28 -62-12 -63-6 -53 Q1 -42 1 -23 L25 -23 C39 -23 44 -12 37 -4 Q46 6 37 15 Q42 28 29 34 C9 42-18 39-31 22Z"/>
+      <path fill="#c9d8f6" stroke="none" d="M-31 22 C-18 39 9 42 29 34 Q42 28 37 15 Q34 25 22 27 Q-8 33-31 22Z"/>
+      <path fill="#ffffff" stroke="none" d="M-22 -50 Q-18 -58-12 -51 L-10 -38 Q-16 -42-20 -38Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="4.2" d="M-21 -51 Q-15 -55-9 -50"/>
+      <path fill="none" stroke="#20162f" stroke-width="4.6" d="M1 -23 Q-8 -22-7 -13 Q-6 -5 4 -4 H37 M4 -4 Q-7 -3-7 6 Q-7 15 6 15 H37 M6 15 Q-4 17-3 25 Q-2 31 9 33"/>
+      <path fill="none" stroke="#20162f" stroke-width="8" d="M-31 22 Q-43 5-32 -12 C-25 -22-31 -34-29 -48 C-28 -62-12 -63-6 -53 Q1 -42 1 -23 L25 -23 C39 -23 44 -12 37 -4 Q46 6 37 15 Q42 28 29 34 C9 42-18 39-31 22Z"/>
     </g>
     <g data-shoe="Shoe" transform="translate(226 350) rotate(-11) scale(1.2)">
-      <path fill="#2378ff" stroke="none" d="M-35 16 Q-37 3-32-13 Q-35-32-21-28 Q-11-23-3-25 Q5-37 17-30 L35-15 C57-18 70-6 69 10 Q70 24 53 27 Q38 31 9 29 L-20 29 Q-34 29-35 16Z"/>
-      <path fill="#1645b5" stroke="none" d="M-33-18 Q-16-18-8-8 L1 5 Q19 10 41-1 L43 17 H-36Z"/>
-      <path fill="#62beff" stroke="none" d="M-26-24 Q-12-18-3-21 Q7-32 14-26 L19-21 Q8-24 3-16 Q-11-12-26-19Z"/>
-      <path fill="#ffcf32" stroke="none" d="M-24-9 L-11-4 3-11 -5 5 -15 5Z"/>
-      <path fill="none" stroke="#fffef6" stroke-width="5.7" d="M8-12 L16-17 M18-4 L26-9"/>
-      <path fill="#fffef6" stroke="none" d="M30 13 Q28-7 44-15 Q71-13 69 11 L64 17Z"/>
-      <path fill="#bccdf4" stroke="none" d="M35 14 Q54 12 64 0 L69 9 L66 18Z"/>
-      <path fill="none" stroke="#20162f" stroke-width="4.8" d="M30 13 Q28-7 44-15"/>
-      <path fill="#fffef6" stroke="none" d="M-35 10 C-7 11 38 20 69 6 Q72 25 50 27 Q35 31 10 29 H-25 Q-35 29-35 17Z"/>
-      <path fill="#bccdf4" stroke="none" d="M-33 16 Q-26 23 10 23 Q58 25 68 13 Q65 28 39 29 L-26 30 Q-35 30-33 16Z"/>
-      <path fill="none" stroke="#20162f" stroke-width="5" d="M-35 10 C-7 11 38 20 69 6"/>
-      <path fill="none" stroke="#20162f" stroke-width="7.6" d="M-35 16 Q-37 3-32-13 Q-35-32-21-28 Q-11-23-3-25 Q5-37 17-30 L35-15 C57-18 70-6 69 10 Q70 24 53 27 Q38 31 9 29 L-20 29 Q-34 29-35 16Z"/>
+      <path fill="#2378ff" stroke="none" d="M-36 15 C-38 2-37 -9-31 -17 Q-27 -24-18 -23 Q-5 -15 7 -21 Q13 -31 22 -27 C31 -23 41 -11 53 -7 C64 -4 71 2 70 10 C70 22 66 29 55 30 L-27 30 C-34 30-36 24-36 15Z"/>
+      <path fill="#1645b5" stroke="none" d="M-36 15 C-8 19 38 21 70 10 L68 3 C40 13-6 11-37 5Z"/>
+      <path fill="#7cc6ff" stroke="none" d="M-31 -15 Q-27 -21-19 -20 Q-6 -12 7 -18 Q13 -27 20 -24 Q14 -18 9 -12 Q-4 -7-20 -13 Q-27 -13-31 -15Z"/>
+      <path fill="#ffcf32" stroke="#20162f" stroke-width="4.4" d="M-30 7 Q-8 9 13 -6 Q17 -9 20 -5 Q22 -2 18 1 Q-4 17-31 14Z"/>
+      <path fill="#ffcf32" stroke="#20162f" stroke-width="4.4" d="M-34 -10 Q-31 -22-19 -22 L-20 -10 Q-27 -7-34 -10Z"/>
+      <path fill="#fffef6" stroke="none" d="M53 -7 C64 -4 71 2 70 10 L45 18 Q38 2 53 -7Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="4.6" d="M45 18 Q38 2 53 -7"/>
+      <path fill="#1645b5" stroke="none" d="M21 -25 Q37 -17 52 -5 L47 3 Q32 -9 16 -17Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="8.6" d="M28 -19 L23 -12 M36 -14 L31 -7 M44 -8 L40 -2"/>
+      <path fill="none" stroke="#fffef6" stroke-width="4" d="M28 -19 L23 -12 M36 -14 L31 -7 M44 -8 L40 -2"/>
+      <path fill="#fffef6" stroke="none" d="M-36 15 C-8 19 38 21 70 10 C70 22 66 29 55 30 L-27 30 C-34 30-36 24-36 15Z"/>
+      <path fill="#bccdf4" stroke="none" d="M-35 23 Q-10 27 36 27 Q60 26 69 18 C68 25 64 29 55 30 L-27 30 C-33 30-35 27-35 23Z"/>
+      <path fill="none" stroke="#20162f" stroke-width="4.6" d="M-36 15 C-8 19 38 21 70 10"/>
+      <path fill="none" stroke="#20162f" stroke-width="7.6" d="M-36 15 C-38 2-37 -9-31 -17 Q-27 -24-18 -23 Q-5 -15 7 -21 Q13 -31 22 -27 C31 -23 41 -11 53 -7 C64 -4 71 2 70 10 C70 22 66 29 55 30 L-27 30 C-34 30-36 24-36 15Z"/>
     </g>
   </g>
 </svg>

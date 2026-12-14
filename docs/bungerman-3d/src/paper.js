@@ -1,6 +1,6 @@
 // Motion for the flat paper cast. Distances are in tiles, time in seconds,
 // and pose coordinates in illustration pixels from the middle of the soles.
-import { beginPrint, place, unit } from './print.js?v=20261214-stride';
+import { beginPrint, place, unit } from './print.js?v=20261214-hands';
 
 export const placeDuration=.36, landingTime=.158;
 const cycle = 2*Math.PI, {sin,cos,abs,max,min}=Math;
