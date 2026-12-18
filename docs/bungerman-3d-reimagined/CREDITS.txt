@@ -1,0 +1,6 @@
+Bungerman 3D  /  Reimagined
+Local game project. Original code, stage designs, motion and synthesized music for this edition.
+Character and pickup prints supplied by the project owner from Bungerman 3D. Paper layers adapted from those drawings. Names and marks remain with their respective owners. No additional redistribution rights are granted here.
+Three.js r186, © 2010–2026 Three.js authors. MIT license in vendor/LICENSE.
+Lilita One by Juan Montoreano. SIL Open Font License 1.1 in assets/OFL.txt.
+Models authored with Blender 5.2. Runtime assets and sounds are local.

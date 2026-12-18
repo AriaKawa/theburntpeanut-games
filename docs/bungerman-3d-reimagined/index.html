@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Bungerman 3D Reimagined</title>
+<style>
+#select[hidden] ~ #tools #games{display:none}
+#games:focus-visible{outline:4px solid #2d72ff;outline-offset:3px}
+#games:hover{filter:brightness(1.085);transform:translateY(-2px)}
+</style>
+<link rel="icon" href="./box-70ace7a6036a/assets/star.svg"><link rel="stylesheet" href="./box-70ace7a6036a/style.css">
+</head>
+<body>
+<main aria-label="Bungerman 3D Reimagined">
+ <canvas id="sky"></canvas><canvas id="world"></canvas>
+ <canvas id="ink" aria-label="Arena. Move with arrows or WASD, Space places, E uses RPG. Drag to move or tap to place."></canvas>
+ <section id="select" hidden>
+  <div id="ticket">
+   <h1 aria-label="Bungerman 3D"><canvas id="logo" width="1100" height="514"></canvas></h1>
+   <div class="rack">
+    <h2>Pick a fighter</h2><div id="fighters" class="choices"></div>
+    <h2>Choose an arena</h2><div id="maps" class="choices"></div>
+    <button id="play"><span class="playIcon"></span> PLAY</button>
+    <button id="how"><b>?</b> How to play</button>
+   </div>
+  </div>
+  <div id="hero" aria-hidden="true"><canvas width="800" height="830"></canvas><div><span id="heroName"></span></div></div>
+ </section>
+ <section id="hud" hidden aria-label="Match">
+  <div id="top">
+   <div class="label">Round<strong id="round"></strong></div>
+   <div id="clock">1:15</div>
+   <div class="label" id="rivals"><span id="remaining"></span><div id="faces"></div></div>
+   <div class="label" id="points">Score<strong id="score"></strong></div>
+   <div class="label" id="record">Best<strong id="best"></strong></div>
+  </div>
+  <button id="back" class="square" data-icon="back" aria-label="Back to selection" title="Back"></button>
+  <div id="inventory">
+   <div id="ready"><span>Ready</span><div><i></i><i></i></div></div>
+   <div id="range"><img src="./box-70ace7a6036a/assets/range-print.svg" alt=""><span>Range<strong></strong></span></div>
+   <div id="speed"><img src="./box-70ace7a6036a/assets/speed-print.svg" alt=""><span>Speed<strong></strong></span></div>
+   <div id="rpg"><img src="./box-70ace7a6036a/assets/rpg-print.svg" alt=""><span>RPG<strong></strong></span></div>
+  </div>
+  <div id="stick" hidden><i></i></div>
+  <div id="touch"><button id="fire" aria-label="Use RPG"><img src="./box-70ace7a6036a/assets/rpg-print.svg" alt="">RPG</button><button id="plant" aria-label="Place bomb"><canvas width="108" height="119"></canvas>Bomb</button></div>
+  <div id="beat" hidden></div><div id="notice" hidden></div>
+ </section>
+ <aside id="tools" aria-label="Controls" hidden>
+  <a href="../" id="games" class="square" data-icon="back" title="Back to games" aria-label="Back to games"></a>
+  <button id="music" data-icon="music" title="Music (M)" aria-label="Music" class="square"></button>
+  <button id="sound" data-icon="sound" title="Sound effects" aria-label="Sound effects" class="square"></button>
+  <label id="lens" class="square" title="Camera (C)"><span data-icon="cam"></span><span id="cameraText"></span><select id="camera" aria-label="Camera"><option>Follow</option><option>Arcade</option><option>Low</option></select></label>
+  <button id="full" data-icon="full" title="Fullscreen" class="square" aria-label="Toggle fullscreen"></button>
+  <button id="options" data-icon="gear" title="Settings" class="square" aria-label="Settings"></button>
+  <button id="pause" class="square" data-icon="pause" title="Pause (P)" aria-label="Pause" hidden></button>
+ </aside>
+ <dialog id="panel" aria-labelledby="title">
+  <button id="close" aria-label="Close" data-icon="close" class="square"></button>
+  <h2 id="title"></h2>
+  <div id="guide" hidden>
+   <p>One hit and you’re out. Be the last fighter standing for three rounds.</p>
+   <p id="instructions"></p>
+   <p>Place two bombs at once. Step around a corner to dodge the blast. Strapped crates take two hits.</p>
+   <div><img src="./box-70ace7a6036a/assets/range-print.svg" alt=""><span><b>Range · Viagra</b> +1 tile, up to five.</span></div>
+   <div><img src="./box-70ace7a6036a/assets/speed-print.svg" alt=""><span><b>Speed · Voodoo Ranger</b> 30% faster for 10 seconds.</span></div>
+   <div><img src="./box-70ace7a6036a/assets/rpg-print.svg" alt=""><span><b>RPG</b> +3 charges, up to six. Fires down your lane.</span></div>
+   <p>At 25 seconds, striped walls close in. Move inward before they land!</p>
+  </div>
+  <div id="settings" hidden>
+   <label>Music <input type="checkbox" id="mCheck"></label><input aria-label="Music volume" type="range" id="mVol" min="0" max="100">
+   <label>Sound effects <input type="checkbox" id="sCheck"></label><input aria-label="Sound volume" type="range" id="sVol" min="0" max="100">
+   <label>Camera shake <input type="checkbox" id="shake"></label>
+   <label>Reduced motion <input type="checkbox" id="reduce"></label>
+   <button id="expand">Fullscreen</button>
+   <button id="help">How to play</button>
+  </div>
+  <div id="results" hidden><canvas width="590" height="526"></canvas><p id="reason"></p><output id="total"></output></div>
+  <button id="next"></button><button id="home">Change fighter</button>
+ </dialog>
+ <div id="boot" role="status">Opening the snack box…</div>
+</main>
+<script type="module" src="./box-70ace7a6036a/src/main.js"></script>
+</body></html>
