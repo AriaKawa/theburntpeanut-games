@@ -30,6 +30,35 @@ export function beep(freq = 300, duration = .06, type = 'square', volume = .035)
   } catch { }
 }
 
+// A short, rounded bite with a soft crumb sound at the front. Reuse the
+// waveform so a long row of burgers only needs one source node per bite.
+let biteBuffer;
+function makeBite(a) {
+  const buf = a.createBuffer(1, Math.ceil(a.sampleRate * .064), a.sampleRate);
+  const data = buf.getChannelData(0);
+  let phase = 0, crumb = 0;
+  for (let i = 0; i < data.length; i++) {
+    const t = i / a.sampleRate;
+    phase += 2 * Math.PI * (245 + 435 * Math.exp(-t * 80)) / a.sampleRate;
+    const body = Math.sin(phase) + .16 * Math.sin(phase * 2);
+    crumb = .65 * crumb + .35 * (Math.random() * 2 - 1);
+    const envelope = Math.min(1, t / .0025, (.064 - t) / .008);
+    data[i] = envelope * (.033 * body * Math.exp(-t * 65) + .036 * crumb * Math.exp(-t * 142));
+  }
+  return buf;
+}
+export function burgerBite() {
+  if (!enabled) return;
+  try {
+    const a = ctx(), bite = a.createBufferSource();
+    biteBuffer ??= makeBite(a);
+    bite.buffer = biteBuffer;
+    bite.playbackRate.value = .95 + Math.random() * .1;
+    bite.connect(a.destination);
+    bite.start();
+  } catch { }
+}
+
 export function deathSound() {
   if (!enabled) return;
   try {

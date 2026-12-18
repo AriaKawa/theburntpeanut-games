@@ -274,7 +274,7 @@ function collect() {
       G.power = frightTime(); G.weapon = Math.max(2, G.power); G.powerId++; G.combo = 0;
       G.ghosts.forEach(g => { if (g.state === 'active' || g.state === 'house' || g.state === 'exiting') { g.frightened = G.power > 0; g.reversePending = true; } });
       emit('beep', 160, .35, 'sawtooth');
-    } else emit('beep', 250 + (G.eaten % 2) * 100, .035, 'triangle');
+    }
     for (const threshold of [70, 170]) if (G.eaten >= threshold && !G.fruitTriggers.has(threshold)) {
       G.fruitTriggers.add(threshold);
       G.fruit = { ...fruitSpec(), x: 13, y: 17, time: 9 + Math.random() };

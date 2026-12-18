@@ -1,6 +1,6 @@
 // 3D presentation of the Pac Nut rules: textured maze, billboarded art, lights, effects and cameras.
 import * as THREE from '../vendor/three.module.js?v=20261212a';
-import { G, W, H, TUNNEL_ROW, dirs, pos } from './rules.js?v=20261212a';
+import { G, W, H, TUNNEL_ROW, dirs, pos } from './rules.js?v=20261218b';
 
 const WALL_H = .95, INSET = .2;
 const wx = x => x - W / 2, wz = y => y - H / 2;
@@ -78,20 +78,16 @@ class Builder {
   }
 }
 
-// Two planes crossed along the facing direction: reads as a side view and a top view.
-function crossed(map, w, h, opts = {}) {
-  const group = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, depthWrite: false, ...opts });
-  const geo = new THREE.PlaneGeometry(w, h);
-  const side = new THREE.Mesh(geo, mat), top = new THREE.Mesh(geo, mat);
-  top.rotation.x = -Math.PI / 2;
-  group.add(side, top);
-  group.material = mat;
-  return group;
+// The actor is drawn in the camera plane. Keep one rifle profile in that plane
+// too, pivoted at the receiver (40% across, 24% down the source artwork).
+const receiver = .4;
+const viewRight = new THREE.Vector3(), viewUp = new THREE.Vector3();
+const aim = new THREE.Vector2();
+function aimAlong(dir) {
+  const {x, y} = dirs[dir];
+  aim.set(x * viewRight.x + y * viewRight.z, x * viewUp.x + y * viewUp.z).normalize();
 }
-const GUN_SIDE = .36, gunY = sideOn => sideOn ? 1.04 : .88; // side-on: raised to the chest, as if aiming
-// True when a direction runs across the screen (seen side-on); camFwd must hold the camera's direction.
-const sideOn = v => { const fl = Math.hypot(camFwd.x, camFwd.z) || 1; return Math.abs(v.x * -camFwd.z / fl + v.y * camFwd.x / fl) > .7; };
+
 const yawFor = d => { const v = dirs[d]; return Math.atan2(-v.y, v.x); };
 
 // ---------- scene state ----------
@@ -162,10 +158,12 @@ export function init(canvas) {
   peanutHalo.scale.set(2, 2.5, 1);
   scene.add(peanutHalo);
   peanutLight = new THREE.PointLight('#ffc27a', 3.4, 3.8, 1.6);
-  gun = crossed(tex.ak, 1.2, .35, { transparent: false, alphaTest: .4, depthWrite: true });
-  flash = crossed(tex.flash, .9, .67, { blending: THREE.AdditiveBlending });
-  // Same depth pull as the peanut, so the gun shows on his near side and tucks behind him on the far side.
-  pullDepth(gun.material); pullDepth(flash.material);
+  const profile = new THREE.PlaneGeometry(1, .29).translate(.5 - receiver, -.26 * .29, 0);
+  gun = new THREE.Mesh(profile, pullDepth(new THREE.MeshBasicMaterial({ map: tex.ak, alphaTest: .4 }), 1.37));
+  flash = new THREE.Sprite(pullDepth(new THREE.SpriteMaterial({
+    map: tex.flash, blending: THREE.AdditiveBlending, depthWrite: false
+  }), 1.4));
+  flash.center.set(.06, .5);
   flashLight = new THREE.PointLight('#ffb347', 0, 6, 1.5);
   scene.add(peanut, peanutLight, gun, flash, flashLight);
 
@@ -178,7 +176,13 @@ export function init(canvas) {
     ghostViews.push({ s, light, shadow });
   }
 
-  for (let i = 0; i < 24; i++) { const b = crossed(tex.bullet, 1.07, .27, { blending: THREE.AdditiveBlending }); b.visible = false; scene.add(b); bulletPool.push(b); }
+  for (let i = 0; i < 24; i++) {
+    const b = new THREE.Sprite(pullDepth(new THREE.SpriteMaterial({
+      map: tex.bullet, blending: THREE.AdditiveBlending, depthWrite: false
+    })));
+    b.center.set(.92, .5);
+    b.visible = false; scene.add(b); bulletPool.push(b);
+  }
   for (let i = 0; i < 25; i++) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), new THREE.MeshBasicMaterial({ map: tex.blood, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.rotation.x = -Math.PI / 2; m.position.y = .012; m.visible = false; m.userData.life = 0;
@@ -519,9 +523,8 @@ function buildMaze() {
   for (const [k, v] of G.dots) if (v === 'power') {
     const [x, y] = k.split(',').map(Number);
     const grp = new THREE.Group();
-    const ak = crossed(tex.ak, 1.12, .33, { transparent: false, alphaTest: .4, depthWrite: true });
-    ak.children[1].visible = false;
-    pullDepth(ak.material, .6);
+    const ak = new THREE.Mesh(new THREE.PlaneGeometry(1.12, .33),
+      pullDepth(new THREE.MeshBasicMaterial({ map: tex.ak, alphaTest: .4 }), .6));
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffb44f', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     halo.scale.set(1.9, 1.9, 1);
     grp.add(ak, halo);
@@ -586,6 +589,7 @@ export function relative(d) {
   return order[(i + { up: 0, right: 1, down: 2, left: 3 }[d]) % 4];
 }
 
+const cameraDistance = 1.09; // Extra room around the player in the two moving views.
 function updateCamera(dt, px, pz) {
   if (lastPX !== null && Math.abs(px - lastPX) > W / 2) { portalPulse = 1; if (camMode === 'chase') { const jump = px - lastPX; camera.position.x += jump; look.x += jump; } }
   lastPX = px;
@@ -594,7 +598,7 @@ function updateCamera(dt, px, pz) {
     const fit = Math.max(1.36, 1.62 / aspect);
     desired.set(0, 31 * fit, 15.5 * fit); desiredLook.set(0, 0, 1.6);
   } else if (camMode === 'follow') {
-    const fit = Math.max(1, .95 / aspect);
+    const fit = cameraDistance * Math.max(1, .95 / aspect);
     const tx = THREE.MathUtils.clamp(px, -W / 2 + 6.5, W / 2 - 6.5), tz = THREE.MathUtils.clamp(pz, -H / 2 + 5, H / 2 - 4);
     desired.set(tx, 13.2 * fit, tz + 7.8 * fit); desiredLook.set(tx, 0, tz - .3);
   } else {
@@ -602,7 +606,9 @@ function updateCamera(dt, px, pz) {
     let d = target - chaseYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     chaseYaw = snap ? target : chaseYaw + d * (1 - Math.exp(-dt * 7));
     const fx = Math.cos(chaseYaw), fz = -Math.sin(chaseYaw);
-    desired.set(px - fx * 4.4, 4.9, pz - fz * 4.4); desiredLook.set(px + fx * 3.4, 0, pz + fz * 3.4);
+    const back = 4.4 * cameraDistance;
+    desired.set(px - fx * back, 4.9 * cameraDistance, pz - fz * back);
+    desiredLook.set(px + fx * 3.4, 0, pz + fz * 3.4);
   }
   const k = snap ? 1 : 1 - Math.exp(-dt * (camMode === 'chase' ? 9 : 5));
   camera.position.lerp(desired, k); look.lerp(desiredLook, k);
@@ -724,25 +730,38 @@ export function render(dt) {
   peanutHalo.visible = peanut.visible;
   peanutLight.color.set(armed ? th.accent : '#ffc27a');
 
-  // Held AK and muzzle flash
-  const v = dirs[P.dir], yaw = yawFor(P.dir);
+  // Follow the waddle at the waist. Vertical poses always carry on screen
+  // right. Mirror the profile on left/down so the magazine stays outwards.
   gun.visible = armed && fade > .5;
-  // Held at chest height pointing where he faces: seen side-on it sticks out in front of him; walking toward or
-  // away from the camera it is carried at his right side (right of facing (x, z) is (-z, x)).
-  camera.getWorldDirection(camFwd);
-  const across = sideOn(v);
-  const side = across ? 0 : GUN_SIDE, fwd = across ? .36 : .16;
-  const sx = -v.y * side + v.x * fwd, sz = v.x * side + v.y * fwd, gy = gunY(across) + (peanut.position.y || 0);
-  if (armed) { gun.position.set(px + sx, gy, pz + sz); gun.rotation.y = yaw; }
-  // The muzzle light fades out between shots instead of switching hard on and off, which strobed the whole scene.
-  const firing = armed && G.flashTimer > 0;
-  if (firing && !wasFiring) { muzzle = 1; flash.scale.setScalar(.85 + Math.random() * .3); }
+  const firing = gun.visible && G.flashTimer > 0;
+  if (firing && !wasFiring) muzzle = 1;
   wasFiring = firing;
   muzzle *= Math.exp(-dt * 14);
   flash.visible = firing;
-  if (flash.visible) { flash.position.set(px + sx + v.x * .8, gy, pz + sz + v.y * .8); flash.rotation.y = yaw; }
-  flashLight.position.set(px + sx + v.x * .85, gy + .2, pz + sz + v.y * .85);
-  flashLight.intensity = armed ? 9 * muzzle : 0;
+  flashLight.intensity = gun.visible ? 9 * muzzle : 0;
+  if (armed) {
+    viewRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    viewUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    aimAlong(P.dir);
+    const vertical = Math.abs(aim.y);
+    const length = 1.06 - .14 * vertical;
+    const angle = Math.atan2(aim.y, aim.x);
+    const flip = face === 'left' || face === 'down' ? -1 : 1;
+    const x = (.1 * aim.x + .27 * vertical) * peanut.scale.x;
+    const y = (.46 - .045 * aim.y) * peanut.scale.y;
+    const tilt = peanut.material.rotation;
+    gun.position.copy(peanut.position)
+      .addScaledVector(viewRight, x * Math.cos(tilt) - y * Math.sin(tilt))
+      .addScaledVector(viewUp, x * Math.sin(tilt) + y * Math.cos(tilt));
+    gun.quaternion.copy(camera.quaternion);
+    gun.rotateZ(angle);
+    gun.scale.set(length, length * flip, 1);
+    const tip = length * (1 - receiver);
+    flash.position.copy(gun.position).addScaledVector(viewRight, aim.x * tip).addScaledVector(viewUp, aim.y * tip);
+    flash.material.rotation = angle;
+    flash.scale.set(.66 * muzzle, .49 * muzzle, 1);
+    flashLight.position.copy(flash.position);
+  }
 
   // Ghosts
   G.ghosts.forEach((g, i) => {
@@ -764,11 +783,22 @@ export function render(dt) {
     view.light.intensity = eyes ? 0 : 2.2;
   });
 
-  // Bullets
+  // Keep the tracer in the barrel's lane, including on downward shots.
   bulletPool.forEach((b, i) => {
     const bl = G.bullets[i];
     b.visible = !!bl;
-    if (bl) { const d = dirs[bl.dir], on = sideOn(d), o = on ? 0 : GUN_SIDE; b.position.set(wx(bl.x) - d.y * o, gunY(on), wz(bl.y) + d.x * o); b.rotation.y = yawFor(bl.dir); }
+    if (!bl) return;
+    aimAlong(bl.dir);
+    b.position.set(wx(bl.x), 0, wz(bl.y))
+      .addScaledVector(viewRight, .28 * Math.abs(aim.y))
+      .addScaledVector(viewUp, .64);
+    b.material.rotation = Math.atan2(aim.y, aim.x);
+    // Let the trail grow out of the muzzle instead of drawing through Peanut.
+    const length = bl.dir === P.dir
+      ? Math.min(1, v3.subVectors(b.position, flash.position).dot(viewRight) * aim.x + v3.dot(viewUp) * aim.y)
+      : 1;
+    b.visible = length > 0;
+    if (b.visible) b.scale.set(.89 * length, .19, 1);
   });
 
   // Splats, sparks, popups

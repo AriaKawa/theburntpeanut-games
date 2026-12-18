@@ -1,6 +1,6 @@
-import { G, on, start, pause, toReady, setDirection, fire, update, makeLevel } from './rules.js?v=20261212a';
-import * as view from './scene.js?v=20261212a';
-import * as sfx from './audio.js?v=20261212a';
+import { G, on, start, pause, toReady, setDirection, fire, update, makeLevel } from './rules.js?v=20261218b';
+import * as view from './scene.js?v=20261218b';
+import * as sfx from './audio.js?v=20261218b';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game'), overlay = $('#overlay');
@@ -68,6 +68,7 @@ on('overlay', show);
 on('start', () => { overlay.style.display = 'none'; document.body.classList.remove('overlay-up'); sfx.deathMix(false); sfx.playMusic(); canvas.focus({ preventScroll: true }); });
 on('resume', () => { overlay.style.display = 'none'; document.body.classList.remove('overlay-up'); canvas.focus({ preventScroll: true }); });
 on('beep', sfx.beep);
+on('eat', (x, y, item) => { if (item === 'can') sfx.burgerBite(); });
 on('shot', sfx.gunShot);
 on('death', () => { sfx.deathSound(); sfx.stopGunSound(); });
 on('capture', (g, p) => { view.spawnCapture(p); sfx.splatSound(); });
