@@ -13,3 +13,5 @@ Bungerman solo play runs in the browser. Its optional online rooms retain the or
 Unofficial fan games; no streamer endorsement is implied.
 
 Each game has a themed top-left Back control. Subpages return to the game's menu; the menu returns to the gallery. Paper Peanut dialogs have their own Back control in the browser's modal layer. Bungerman's view controls follow the playfield at the top right and scale with it. Leaving a room or cancelling a connection returns immediately, with network cleanup in the background.
+
+The gallery's top row holds the 3D games. The 2D games and the Age of Nut preview sit in the "bad" box, opened from the first carousel card (or `#bad`). Their Back controls return to the open box. Pac-nut and Pac-nut 3D refuse offensive initials from `initials-filter.js` and hide any already on a scoreboard.

@@ -7,7 +7,7 @@ const canvas = $('#game'), overlay = $('#overlay');
 
 // ---------- local high scores (per map, this device only) ----------
 const boardKey = map => 'pacnut3d-scores-' + map;
-const readBoard = map => { try { return JSON.parse(localStorage.getItem(boardKey(map))) || []; } catch { return []; } };
+const readBoard = map => { try { return (JSON.parse(localStorage.getItem(boardKey(map))) || []).filter(r => !InitialsFilter.isBlocked(r.name)); } catch { return []; } };
 const writeBoard = (map, rows) => { try { localStorage.setItem(boardKey(map), JSON.stringify(rows)); } catch { } };
 let pendingRun = null;
 function renderBoard(highlight) {
@@ -25,12 +25,13 @@ function renderBoard(highlight) {
   $('#board-caption').textContent = $('#map-select').selectedOptions[0].text.toUpperCase() + ' · THIS DEVICE · TOP 10';
 }
 const qualifies = score => score > 0 && (readBoard(G.selectedMap).length < 10 || score > readBoard(G.selectedMap).at(-1).score);
-$('#initials').value = (() => { try { return localStorage.getItem('pacnut3d-initials') || ''; } catch { return ''; } })();
+$('#initials').value = (() => { try { const v = localStorage.getItem('pacnut3d-initials') || ''; return InitialsFilter.isBlocked(v) ? '' : v; } catch { return ''; } })();
 $('#initials-form').onsubmit = e => {
   e.preventDefault();
   const name = $('#initials').value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
   $('#initials').value = name;
   if (name.length !== 3) { $('#save-status').textContent = 'Enter three letters.'; return; }
+  if (InitialsFilter.isBlocked(name)) { $('#save-status').textContent = InitialsFilter.message; $('#initials').select(); return; }
   if (!pendingRun) return;
   const entry = { id: Date.now() + '-' + Math.random(), name, score: pendingRun.score, level: pendingRun.level };
   const rows = [...readBoard(pendingRun.map), entry].sort((a, b) => b.score - a.score).slice(0, 10);
