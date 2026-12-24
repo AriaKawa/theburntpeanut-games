@@ -8,7 +8,7 @@
 #games:focus-visible{outline:4px solid #2d72ff;outline-offset:3px}
 #games:hover{filter:brightness(1.085);transform:translateY(-2px)}
 </style>
-<link rel="icon" href="./box-70ace7a6036a/assets/star.svg"><link rel="stylesheet" href="./box-70ace7a6036a/style.css">
+<link rel="icon" href="./box-70ace7a6036a/assets/star.svg"><link rel="stylesheet" href="./box-70ace7a6036a/style.css?v=20261224-online">
 </head>
 <body>
 <main aria-label="Bungerman 3D Reimagined">
@@ -21,7 +21,7 @@
     <h2>Pick a fighter</h2><div id="fighters" class="choices"></div>
     <h2>Choose an arena</h2><div id="maps" class="choices"></div>
     <button id="play"><span class="playIcon"></span> PLAY</button>
-    <button id="how"><b>?</b> How to play</button>
+    <div class="links"><button id="how"><b>?</b> How to play</button><button id="online-open"><b>✦</b> Play online</button></div>
    </div>
   </div>
   <div id="hero" aria-hidden="true"><canvas width="800" height="830"></canvas><div><span id="heroName"></span></div></div>
@@ -58,7 +58,7 @@
   <button id="close" aria-label="Close" data-icon="close" class="square"></button>
   <h2 id="title"></h2>
   <div id="guide" hidden>
-   <p>One hit and you’re out. Be the last fighter standing for three rounds.</p>
+   <p>One hit and you’re out. Be the last fighter standing for three rounds, or take on friends with Play online.</p>
    <p id="instructions"></p>
    <p>Place two bombs at once. Step around a corner to dodge the blast. Strapped crates take two hits.</p>
    <div><img src="./box-70ace7a6036a/assets/range-print.svg" alt=""><span><b>Range · Viagra</b> +1 tile, up to five.</span></div>
@@ -74,10 +74,29 @@
    <button id="expand">Fullscreen</button>
    <button id="help">How to play</button>
   </div>
+  <div id="online" hidden>
+   <div id="online-start">
+    <p class="online-lede">Up to four players. Create a room and share the code, or join a friend’s.</p>
+    <button id="room-create" class="online-big">Create room</button>
+    <form id="room-join"><input id="room-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Room code"><button type="submit">Join</button></form>
+    <p id="online-status" role="status"></p>
+   </div>
+   <div id="online-lobby" hidden>
+    <button id="lobby-code" title="Copy code" aria-label="Room code, copy">------</button>
+    <button id="lobby-link" class="online-link">Copy invite link</button>
+    <ol id="slots" aria-label="Players"><li data-slot="0"><canvas width="120" height="120"></canvas><b></b><span></span></li><li data-slot="1"><canvas width="120" height="120"></canvas><b></b><span></span></li><li data-slot="2"><canvas width="120" height="120"></canvas><b></b><span></span></li><li data-slot="3"><canvas width="120" height="120"></canvas><b></b><span></span></li></ol>
+    <div id="lobby-pick"><button id="lobby-prev" aria-label="Previous fighter">‹</button><span id="lobby-fighter"></span><button id="lobby-next" aria-label="Next fighter">›</button></div>
+    <p id="lobby-arena"></p>
+    <p id="lobby-status" role="status"></p>
+    <p id="lobby-count" hidden></p>
+    <button id="lobby-ready" class="online-big" aria-pressed="false">Ready</button>
+    <button id="lobby-leave" class="online-link">Leave room</button>
+   </div>
+  </div>
   <div id="results" hidden><canvas width="590" height="526"></canvas><p id="reason"></p><output id="total"></output></div>
   <button id="next"></button><button id="home">Change fighter</button>
  </dialog>
  <div id="boot" role="status">Opening the snack box…</div>
 </main>
-<script type="module" src="./box-70ace7a6036a/src/main.js"></script>
+<script type="module" src="./box-70ace7a6036a/src/main.js?v=20261224-online"></script>
 </body></html>

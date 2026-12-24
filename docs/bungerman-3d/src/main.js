@@ -1,9 +1,11 @@
 // Bungerman 3D • arcade rules and a Three.js arena with a paper cast.
-import { Game, CAST } from './engine.js?v=20261214-ankles';
-import * as view from './scene.js?v=20261214-ankles';
-import { ArcadeAudio } from './audio.js?v=20261214-ankles';
-import { ArcadeMusic } from './music.js?v=20261214-ankles';
-import { stateFor } from './paper.js?v=20261214-ankles';
+import { Game, CAST } from './engine.js?v=20261224-online';
+import * as view from './scene.js?v=20261224-online';
+import { ArcadeAudio } from './audio.js?v=20261224-online';
+import { ArcadeMusic } from './music.js?v=20261224-online';
+import { stateFor } from './paper.js?v=20261224-online';
+import { OnlineRoom, members, SKINS } from '../../bungerman-online/room.js?v=20261224-online';
+import { OnlineMatch, hydrate, glide } from './online-match.js?v=20261224-online';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game');
@@ -144,6 +146,8 @@ function showState(kind) {
   stateKind = kind; screen = kind === 'paused' ? 'paused' : 'state';
   const s = STATES[kind];
   $('#state').dataset.kind = kind;
+  $('#state-go').disabled = false; $('#state-menu').textContent = 'Change fighter';
+  if (net.active && kind !== 'paused') { onlineState(kind); return; }
   $('#state-art').src = prints[game.character];
   $('#state-title').textContent = s.title;
   $('#state-go').textContent = s.go;
@@ -153,12 +157,14 @@ function showState(kind) {
   $('#state-go').focus({ preventScroll: true });
 }
 $('#state-go').onclick = () => {
+  if (net.active) { if (net.host) { sfx('next'); net.room.rematch(net.host.winnerSlot).catch(error => { $('#state-score').textContent = error.message; }); } return; }
   if (stateKind === 'paused') { sfx('resume'); begin(); }
   else if (stateKind === 'roundWon') { sfx('next'); game.next(); view.setGame(game); begin(); }
   else play();
 };
-$('#state-menu').onclick = () => { sfx('back'); showMenu(); };
+$('#state-menu').onclick = () => { sfx('back'); if (net.room) leaveRoom(); else showMenu(); };
 function pause() {
+  if (net.active) return; // an online match keeps running for everyone
   if (screen === 'playing' && (game.status === 'playing' || game.status === 'countdown')) { sfx('pause'); showState('paused'); }
   else if (screen === 'paused') { sfx('resume'); begin(); }
 }
@@ -168,13 +174,22 @@ $('#pause').onclick = pause;
 const mapped = { KeyW: [0, -1], ArrowUp: [0, -1], KeyD: [1, 0], ArrowRight: [1, 0], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0] };
 const keys = []; // held direction keys, newest last
 let stickDir = null;
-function plant() { if (screen === 'playing') game.plantBomb(); }
+function plant() {
+  if (screen !== 'playing') return;
+  if (net.active) { if (game.player?.alive && game.status === 'playing') { net.bombSeq++; net.sendClock = 0; } return; }
+  game.plantBomb();
+}
 function fire() {
   if (screen !== 'playing' || game.status !== 'playing') return;
+  if (net.active) {
+    const P = game.player;
+    if (!P?.alive || !P.rpgAmmo || P.rpgCooldown > 0) audio.play('noAmmo', {gap:.15}); else { net.rpgSeq++; net.sendClock = 0; }
+    return;
+  }
   if (!game.fireRpg()) audio.play('noAmmo', {gap:.15});
 }
 document.addEventListener('keydown', e => {
-  if (document.body.classList.contains('loading') || guide.open || e.target.closest?.('select,input')) return;
+  if (document.body.classList.contains('loading') || guide.open || onlineDialog.open || e.target.closest?.('select,input')) return;
   if (e.code === 'Enter' && e.target.closest?.('button,a')) return;
   if (e.code === 'Space' && e.target.matches?.('button:focus-visible')) return;
   if (e.code === 'Space' && screen === 'menu' && e.target === document.body && !e.repeat) { e.preventDefault(); play(); return; }
@@ -258,7 +273,7 @@ back.onclick = e => {
   if (screen === 'menu') return;
   e.preventDefault();
   sfx('back');
-  showMenu();
+  if (net.room) leaveRoom(); else showMenu();
 };
 $('#fullscreen').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen?.();
@@ -272,6 +287,168 @@ document.addEventListener('fullscreenchange', () => {
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'playing') pause(); });
 window.addEventListener('blur', () => { keys.length = 0; stickDir = null; if (screen === 'playing') pause(); });
 
+
+// ---------- online rooms ----------
+// The host's browser runs the match (OnlineMatch) and publishes snapshots ten
+// times a second; the others send their held direction and press counters.
+const NAMES = { peanut: 'Peanut', hutch: 'Hutch', ninja: 'Ninja', tpain: 'T-Pain' };
+const ARENAS = { garden: 'Garden', foundry: 'Foundry', neon: 'Neon' };
+const net = { room: null, host: null, view: null, active: false, bombSeq: 0, rpgSeq: 0, sendClock: 0, publishClock: 0, phaseClock: 0, lastSnapshot: 0, lastReceived: 0, timer: null, last: 0, input: { dx: 0, dy: 0 }, finalSent: false, ticket: 0, seen: null, count: '' };
+const onlineDialog = $('#online');
+function onlinePanel(lobby) { $('#online-start').hidden = lobby; $('#online-lobby').hidden = !lobby; }
+$('#online-open').onclick = () => { sfx('open'); $('#online-status').textContent = ''; onlinePanel(!!net.room); onlineDialog.showModal(); };
+$('#online-close').onclick = () => { sfx('close'); onlineDialog.close(); };
+onlineDialog.addEventListener('cancel', e => { if (net.room) e.preventDefault(); });
+$('#room-code').oninput = e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6); };
+function busy(on) { $('#room-create').disabled = on; $('#room-join button').disabled = on; }
+async function enterRoom(create) {
+  if (net.room) return;
+  const ticket = ++net.ticket;
+  busy(true); $('#online-status').textContent = 'Connecting…';
+  const room = new OnlineRoom('3d', data => { if (ticket === net.ticket) roomChanged(data); }, error => { if (ticket === net.ticket) onlineFail(error); });
+  net.room = room; net.seen = null;
+  try {
+    if (create) await room.create(selected, selectedMap); else await room.join($('#room-code').value, selected);
+    if (ticket !== net.ticket) { room.leave().catch(() => { }); return; }
+    net.last = performance.now(); clearInterval(net.timer); net.timer = setInterval(netTick, 50);
+    $('#online-status').textContent = ''; onlinePanel(true);
+    if (room.room) renderLobby(room.room);
+  } catch (error) { if (ticket === net.ticket) onlineFail(error); }
+  finally { if (ticket === net.ticket) busy(false); }
+}
+$('#room-create').onclick = () => { sfx('select'); enterRoom(true); };
+$('#room-join').onsubmit = e => { e.preventDefault(); sfx('select'); enterRoom(false); };
+function leaveRoom(toMenu = true) {
+  ++net.ticket; clearInterval(net.timer); net.timer = null;
+  const old = net.room;
+  Object.assign(net, { room: null, host: null, view: null, active: false, finalSent: false, seen: null });
+  old?.leave().catch(() => { });
+  busy(false);
+  if (onlineDialog.open) onlineDialog.close();
+  if (toMenu && screen !== 'menu') showMenu();
+}
+function onlineFail(error) {
+  if (!net.room) return;
+  leaveRoom(true);
+  sfx('back');
+  $('#online-status').textContent = error?.message || 'Connection lost. Please try again.';
+  onlinePanel(false); if (!onlineDialog.open) onlineDialog.showModal();
+}
+$('#lobby-leave').onclick = () => { sfx('back'); leaveRoom(); };
+$('#lobby-ready').onclick = () => { sfx('select'); net.room?.ready().catch(onlineFail); };
+for (const [id, step] of [['#lobby-prev', -1], ['#lobby-next', 1]]) $(id).onclick = () => {
+  const current = net.room?.room?.players?.[net.room.slot]?.character; if (!current) return;
+  const next = SKINS[(SKINS.indexOf(current) + step + 4) % 4];
+  sfx('select'); selectCharacter(next, false); net.room.select(next).catch(error => { $('#lobby-status').textContent = error.message; });
+};
+async function copy(text, done) { try { await navigator.clipboard.writeText(text); $('#lobby-status').textContent = done; } catch { $('#lobby-status').textContent = text; } }
+$('#lobby-code').onclick = () => { if (net.room) { sfx('select'); copy(net.room.code, 'Code copied!'); } };
+$('#lobby-link').onclick = () => { if (!net.room) return; sfx('select'); const url = new URL(location.href); url.search = ''; url.hash = ''; url.searchParams.set('room', net.room.code); copy(url.href, 'Invite link copied!'); };
+function renderLobby(data) {
+  const room = net.room, list = members(data), me = list.find(p => p.slot === room.slot);
+  if (net.seen) { if (list.length !== net.seen.length) sfx(list.length > net.seen.length ? 'select' : 'back'); for (const p of list) { const old = net.seen.find(o => o.uid === p.uid); if (old && old.ready !== p.ready) sfx(p.ready ? 'next' : 'close'); } }
+  net.seen = list.map(p => ({ ...p }));
+  $('#lobby-code').textContent = room.code;
+  document.querySelectorAll('#online .slot').forEach(el => {
+    const slot = Number(el.dataset.slot), p = list.find(p => p.slot === slot);
+    el.classList.toggle('occupied', !!p); el.classList.toggle('ready', !!p?.ready); el.classList.toggle('local', slot === room.slot);
+    if (p) el.querySelector('img').src = prints[p.character];
+    el.querySelector('b').textContent = p ? NAMES[p.character] : 'Open';
+    const wins = p ? data.wins?.[p.uid] || 0 : 0;
+    el.querySelector('span').textContent = p ? (p.ready ? 'Ready' : slot === room.slot ? 'You' : 'Choosing') + (wins ? ' · ' + wins + (wins === 1 ? ' win' : ' wins') : '') : 'Waiting';
+  });
+  $('#lobby-fighter').textContent = NAMES[me?.character] || '';
+  $('#lobby-ready').textContent = me?.ready ? 'Unready' : 'Ready';
+  $('#lobby-ready').setAttribute('aria-pressed', String(!!me?.ready));
+  $('#lobby-ready').disabled = data.phase.name === 'playing';
+  for (const id of ['#lobby-prev', '#lobby-next']) $(id).disabled = !!me?.ready || data.phase.name !== 'lobby';
+  $('#lobby-arena').textContent = 'Arena · ' + (ARENAS[data.mapId] || data.mapId) + (room.isHost ? ' (your pick)' : '');
+  $('#lobby-status').textContent = list.length < 2 ? 'Share the code. Waiting for players…' : me?.ready ? 'Waiting for everyone to ready up' : 'Pick a fighter, then ready up';
+}
+function roomChanged(data) {
+  const room = net.room; if (!room) return;
+  if (!data.players?.[room.slot]) { onlineFail(new Error('You left the room.')); return; }
+  if (data.phase.name === 'playing') {
+    beginOnline(data);
+    if (!room.isHost && data.state?.json && data.state.sentAt !== net.lastSnapshot) {
+      net.lastSnapshot = data.state.sentAt; net.lastReceived = performance.now();
+      try {
+        const first = !net.view;
+        net.view = hydrate(JSON.parse(data.state.json), room.slot, net.view);
+        if (first) { game = net.view; view.setGame(game); sfx('play'); begin(); }
+      } catch { onlineFail(new Error('The match could not synchronize.')); }
+    }
+  } else {
+    if (net.active) {
+      Object.assign(net, { active: false, host: null, view: null, lastSnapshot: 0, finalSent: false });
+      showMenu(); onlinePanel(true); if (!onlineDialog.open) onlineDialog.showModal();
+    }
+    renderLobby(data);
+  }
+}
+function beginOnline(data) {
+  if (net.active) return;
+  Object.assign(net, { active: true, bombSeq: 0, rpgSeq: 0, sendClock: 0, publishClock: 0, lastReceived: performance.now(), finalSent: false, view: null });
+  if (onlineDialog.open) onlineDialog.close();
+  $('#lobby-count').hidden = true;
+  if (net.room.isHost) {
+    net.host = new OnlineMatch({ players: members(data).map(p => ({ ...p, id: p.uid })), seed: data.seed, mapId: data.mapId });
+    net.host.start(); game = net.host; view.setGame(game); sfx('play'); begin();
+  }
+}
+function netTick() {
+  const room = net.room; if (!room?.room) return;
+  const now = performance.now(), dt = Math.min((now - net.last) / 1000, .5); net.last = now;
+  const data = room.room;
+  net.phaseClock -= dt; if (net.phaseClock <= 0) { net.phaseClock = .15; room.tick(); }
+  const counting = data.phase.name === 'countdown', count = counting ? String(Math.max(1, Math.ceil((data.phase.startAt - room.now()) / 1000))) : '';
+  $('#lobby-count').hidden = !counting;
+  if (count !== net.count) { net.count = count; $('#lobby-count').textContent = count; if (count) sfx('countdown'); }
+  if (!net.active) return;
+  if (net.host) {
+    // A hidden tab stops animation frames; keep the match moving for everyone else.
+    if (document.hidden) { net.host.setInput(room.slot, { dx: 0, dy: 0, bombSeq: net.bombSeq, rpgSeq: net.rpgSeq }); hostStep(dt); net.host.events.length = 0; }
+  } else {
+    sendInput(0);
+    const live = !net.view || ['playing', 'countdown'].includes(net.view.status);
+    if (live && performance.now() - net.lastReceived > 10000) onlineFail(new Error('The host stopped responding. The match has ended.'));
+  }
+}
+// Host: read everyone's latest input, run the rules, publish ten times a second.
+function hostStep(dt) {
+  const h = net.host, room = net.room, data = room?.room; if (!h || !data) return;
+  for (const actor of h.actors) {
+    const p = data.players?.[actor.slot];
+    if (!p || p.uid !== actor.id) { if (actor.alive) { actor.inv = 0; h.hit(actor, 'disconnect', null); } continue; }
+    if (actor.slot === room.slot) continue;
+    const packet = data.inputs?.[actor.slot];
+    if (packet && room.now() - packet.at < 1500) h.setInput(actor.slot, packet);
+  }
+  for (let left = Math.min(dt, .25); left > 1e-6; left -= .05) h.update(Math.min(left, .05));
+  net.publishClock -= dt;
+  if (net.publishClock <= 0 && !net.finalSent) { net.publishClock = .1; if (h.status === 'finished') net.finalSent = true; room.publish(h.snapshot()); }
+}
+// Called from the timer and from every frame, whichever comes first.
+function sendInput(dt) {
+  if (!net.active || net.host || !net.room) return;
+  net.sendClock -= dt;
+  const live = !net.view || ['playing', 'countdown'].includes(net.view.status);
+  if (live && net.sendClock <= 0) { net.sendClock = .09; net.room.sendInput({ ...net.input, bombSeq: net.bombSeq, rpgSeq: net.rpgSeq }); }
+}
+function onlineState(kind) {
+  const P = game.player, all = [P, ...game.bots], winner = all.find(a => a.slot === game.winnerSlot);
+  const draw = game.winnerSlot === null || game.winnerSlot === undefined;
+  $('#state-art').src = prints[winner?.character ?? P.character];
+  $('#state-title').textContent = kind === 'won' ? 'YOU WIN!' : draw ? 'DRAW!' : 'COOKED.';
+  $('#state-score').textContent = (draw ? 'Nobody survived' : kind === 'won' ? 'Last one standing' : NAMES[winner?.character] + ' wins') + ' · ' + (P.kills || 0) + ((P.kills || 0) === 1 ? ' knockout' : ' knockouts');
+  $('#state-go').textContent = net.host ? 'Rematch' : 'Waiting for host';
+  $('#state-go').disabled = !net.host;
+  $('#state-menu').textContent = 'Leave room';
+  $('#state').dataset.kind = kind;
+  $('#state').hidden = false;
+  (net.host ? $('#state-go') : $('#state-menu')).focus({ preventScroll: true });
+}
+
 // ---------- events from the rules ----------
 function toast(text, time = 1.4) { $('#toast').textContent = text; $('#toast').classList.add('visible'); toastTimer = time; }
 function updateBest() { if (game.score > best) { best = game.score; store.set('bungerman3d-best', String(best)); } }
@@ -283,8 +460,9 @@ function events() {
     if (ev.type === 'hit' && ev.player) hurt = .95;
     if (ev.type === 'empty') toast('WAIT!', .8);
     if (ev.type === 'blocked') toast('MOVE!', .8);
+    if (ev.type === 'matchEnd') ev.type = ev.winnerSlot === net.room?.slot ? 'won' : 'lost';
     if (['roundWon', 'won', 'lost'].includes(ev.type)) {
-      updateBest();
+      if (!net.active) updateBest();
       pendingState = ev.type; stateDelay = 1.1; keys.length = 0;
     }
   }
@@ -311,11 +489,11 @@ const last = {};
 const set = (k, v, fn) => { if (last[k] !== v) { last[k] = v; fn(v); } };
 function hud() {
   const P = game.player;
-  set('score', game.score, v => $('#score').textContent = String(v).padStart(5, '0'));
+  set('score', game.online ? (P.kills || 0) * 100 : game.score, v => $('#score').textContent = String(v).padStart(5, '0'));
   set('best', Math.max(best, game.score), v => $('#best').textContent = String(v).padStart(5, '0'));
-  set('round', game.round, v => {
-    $('#round').textContent = v + '/3';
-    $('#count-round').textContent = 'Round ' + v;
+  set('round', game.online ? 'online' : game.round, v => {
+    $('#round').textContent = v === 'online' ? 'LIVE' : v + '/3';
+    $('#count-round').textContent = v === 'online' ? 'Online match' : 'Round ' + v;
   });
   const beat = game.status === 'countdown' ? Math.ceil(game.countdown - 1e-9)
     : game.status === 'playing' && game.elapsed < .55 ? 'GO!' : '';
@@ -345,7 +523,7 @@ function hud() {
     $('#capacity').setAttribute('aria-label',(2-v)+' bombs available');
     document.querySelectorAll('.bomb-dot').forEach((d, i) => d.classList.toggle('used', i >= 2 - v));
   });
-  set('pause', screen, s => {
+  set('pause', screen + (game.online ? '-online' : ''), s => {
     $('#pause').disabled = s!=='playing';
     $('#pause').hidden = s!=='playing';
   });
@@ -375,6 +553,9 @@ selectCharacter(selected,false); selectMap(selectedMap,false);
 showMenu();
 view.render(0,{attract:true,live:false});
 document.body.classList.remove('loading');
+const invite = cleanInvite(new URL(location.href).searchParams.get('room'));
+if (invite) { $('#room-code').value = invite; onlinePanel(false); onlineDialog.showModal(); enterRoom(false); }
+function cleanInvite(v) { return v ? String(v).toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6) : ''; }
 
 // The first RAF timestamp can predate shader compilation. Start with zero
 // simulation time and let the GPU warm up before adapting the pixel ratio.
@@ -387,7 +568,11 @@ function frame(now) {
   const running = screen === 'playing' || screen === 'state';
   if (screen === 'playing') {
     const d = heldDirection();
-    game.update(elapsed, d ? { dx: d[0], dy: d[1] } : {});
+    if (net.active) {
+      net.input = d ? { dx: d[0], dy: d[1] } : { dx: 0, dy: 0 };
+      if (net.host) { net.host.setInput(net.room.slot, { ...net.input, bombSeq: net.bombSeq, rpgSeq: net.rpgSeq }); hostStep(elapsed); }
+      else { glide(game, elapsed); sendInput(elapsed); }
+    } else game.update(elapsed, d ? { dx: d[0], dy: d[1] } : {});
   }
   events();
   if (pendingState && screen === 'playing') { stateDelay -= dt; if (stateDelay <= 0) { const k = pendingState; pendingState = null; showState(k); } }
@@ -411,6 +596,6 @@ requestAnimationFrame(frame);
 
 // Dev/QA handle.
 window.__bunger3d = {
-  get game() { return game; }, view, play, pause, showMenu,
+  get game() { return game; }, get net() { return net; }, view, play, pause, showMenu, plant, fire,
   sim(seconds, input = {}) { for (let i = 0; i < seconds * 60; i++) { game.update(1 / 60, input); events(); } hud(); view.render(1 / 60, { live: true }); },
 };

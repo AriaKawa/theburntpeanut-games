@@ -1,4 +1,4 @@
-import {FirebaseRoom} from './firebase-room.js?v=mp15';
+import {FirebaseRoom} from './firebase-room.js?v=mp16';
 import {MultiplayerMatch,hydrateMatch} from './match.js?v=equal-characters-20261024';
 import {members,SKINS} from './room-model.js?v=mp15';
 const $=id=>document.getElementById(id),names={peanut:'PEANUT',hutch:'HUTCH',ninja:'NINJA',tpain:'T-PAIN'};

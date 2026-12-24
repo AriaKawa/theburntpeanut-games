@@ -1,6 +1,6 @@
 import {ArcadeMusic} from './music.js?v=mp15';
 import {ArcadeAudio} from './audio.js?v=mp15';
-import {setupMultiplayer} from './multiplayer-ui.js?v=equal-characters-20261024';
+import {setupMultiplayer} from './multiplayer-ui.js?v=mp16';
 import {Game,CAST,COLS,ROWS,MAPS} from './engine.js?v=equal-characters-20261024';
 import {loadPack,drawAsset} from './packs.js?v=reconcile-20261024';
 import {drawCharacter,loadCharacterSprites} from './characters.js?v=reconcile-20261024';

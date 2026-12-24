@@ -9,7 +9,7 @@
 <title>Bungerman 3D</title>
 <link rel="icon" href="assets/art/star.svg" type="image/svg+xml">
 <link rel="preload" href="assets/art/LilitaOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="style.css?v=20261214-ankles">
+<link rel="stylesheet" href="style.css?v=20261224-online">
 </head>
 <body class="menu-up loading">
 <svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -23,7 +23,7 @@
   <symbol id="pause-bars" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5"/></symbol>
   <symbol id="go" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4.5Q6 2 8.3 3.3l12 7.2Q22 12 20.3 13.5l-12 7.2Q6 22 6 19.5Z"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path stroke-width="4" d="m5 12 5 5 9-10"/></symbol>
-  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+  <symbol id="people" viewBox="0 0 24 24"><circle cx="8" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M2.5 19q.6-5.5 5.5-5.5t5.5 5.5M13.6 14.2q1.1-.9 2.9-.9 4.1 0 5 5"/></symbol><symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
 </svg>
 <main class="screen" aria-label="Bungerman 3D game">
   <canvas id="game" tabindex="0" aria-label="Game arena. Move with WASD or arrows. Space plants a bomb. E fires an RPG. Escape pauses. C changes camera. Touch and drag to move. Tap to plant."></canvas>
@@ -53,7 +53,7 @@
     <div class="panel" aria-hidden="true"></div>
     <div class="feature" aria-hidden="true">
       <div class="sunburst"></div>
-      <img id="cutout" src="assets/art/peanut-print.svg?v=20261214-ankles" alt="">
+      <img id="cutout" src="assets/art/peanut-print.svg?v=20261224-online" alt="">
       <div class="ribbon"><b>P1</b><span id="hero-name">Peanut</span></div>
     </div>
     <div class="choose">
@@ -61,10 +61,10 @@
       <div class="choices">
         <h2 id="fighters">Choose your fighter</h2>
         <div class="roster" role="group" aria-labelledby="fighters">
-          <button class="character selected" data-character="peanut" aria-pressed="true"><picture class="sticker" aria-hidden="true"><img src="assets/art/peanut-print.svg?v=20261214-ankles" alt=""></picture><span>Peanut</span><i><svg><use href="#check"/></svg></i></button>
-          <button class="character" data-character="hutch" aria-pressed="false"><picture class="sticker" aria-hidden="true"><img src="assets/art/hutch-print.svg?v=20261214-ankles" alt=""></picture><span>Hutch</span><i><svg><use href="#check"/></svg></i></button>
-          <button class="character" data-character="ninja" aria-pressed="false"><picture class="sticker" aria-hidden="true"><img src="assets/art/ninja-print.svg?v=20261214-ankles" alt=""></picture><span>Ninja</span><i><svg><use href="#check"/></svg></i></button>
-          <button class="character" data-character="tpain" aria-pressed="false"><picture class="sticker" aria-hidden="true"><img src="assets/art/tpain-print.svg?v=20261214-ankles" alt=""></picture><span>T-Pain</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character selected" data-character="peanut" aria-pressed="true"><picture class="sticker" aria-hidden="true"><img src="assets/art/peanut-print.svg?v=20261224-online" alt=""></picture><span>Peanut</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character" data-character="hutch" aria-pressed="false"><picture class="sticker" aria-hidden="true"><img src="assets/art/hutch-print.svg?v=20261224-online" alt=""></picture><span>Hutch</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character" data-character="ninja" aria-pressed="false"><picture class="sticker" aria-hidden="true"><img src="assets/art/ninja-print.svg?v=20261224-online" alt=""></picture><span>Ninja</span><i><svg><use href="#check"/></svg></i></button>
+          <button class="character" data-character="tpain" aria-pressed="false"><picture class="sticker" aria-hidden="true"><img src="assets/art/tpain-print.svg?v=20261224-online" alt=""></picture><span>T-Pain</span><i><svg><use href="#check"/></svg></i></button>
         </div>
         <h2 id="arenas">Choose arena</h2>
         <div class="maps" role="group" aria-labelledby="arenas">
@@ -73,7 +73,10 @@
           <button class="map" data-map="neon" aria-pressed="false"><img src="assets/art/neon.webp" alt=""><span>Neon</span><i><svg><use href="#check"/></svg></i></button>
         </div>
         <button id="play" class="big-button"><svg><use href="#go"/></svg>Play</button>
-        <button id="help" class="guide-button" aria-haspopup="dialog"><svg><use href="#book"/></svg>How to play</button>
+        <div class="menu-links">
+          <button id="online-open" class="guide-button" aria-haspopup="dialog"><svg><use href="#people"/></svg>Play online</button>
+          <button id="help" class="guide-button" aria-haspopup="dialog"><svg><use href="#book"/></svg>How to play</button>
+        </div>
       </div>
     </div>
     <p class="notice">Unofficial fan-made preview · Not affiliated with or endorsed by anyone pictured.</p>
@@ -83,7 +86,7 @@
     <div class="box">
       <div class="medallion" aria-hidden="true">
         <div class="sunburst"></div>
-        <img id="state-art" src="assets/art/peanut-print.svg?v=20261214-ankles" alt="">
+        <img id="state-art" src="assets/art/peanut-print.svg?v=20261224-online" alt="">
         <svg><use href="#trophy"/></svg>
       </div>
       <h1 id="state-title">Paused</h1>
@@ -95,9 +98,9 @@
 
   <footer class="bottombar">
     <div class="loadout" aria-label="Your power-ups">
-      <span class="chip" id="chip-range" title="Bomb range"><img src="assets/art/range-print.svg?v=20261214-ankles" alt="Range"><b id="range">2</b></span>
-      <button class="chip" id="chip-rpg" title="Fire RPG · E" aria-label="Fire RPG"><img src="assets/art/rpg-print.svg?v=20261214-ankles" alt=""><b id="ammo">0</b></button>
-      <span class="chip" id="chip-speed" title="Speed boost"><img src="assets/art/speed-print.svg?v=20261214-ankles" alt="Speed"><b id="speed">–</b></span>
+      <span class="chip" id="chip-range" title="Bomb range"><img src="assets/art/range-print.svg?v=20261224-online" alt="Range"><b id="range">2</b></span>
+      <button class="chip" id="chip-rpg" title="Fire RPG · E" aria-label="Fire RPG"><img src="assets/art/rpg-print.svg?v=20261224-online" alt=""><b id="ammo">0</b></button>
+      <span class="chip" id="chip-speed" title="Speed boost"><img src="assets/art/speed-print.svg?v=20261224-online" alt="Speed"><b id="speed">–</b></span>
       <span class="chip" title="Bombs available" id="capacity"><i class="bomb-dot"></i><i class="bomb-dot"></i></span>
     </div>
     <div class="controls">
@@ -110,13 +113,13 @@
     </div>
   </footer>
   <div class="touch-buttons" aria-label="Touch actions">
-    <button id="touch-rpg" aria-label="Fire RPG"><img src="assets/art/rpg-print.svg?v=20261214-ankles" alt=""><span>Fire</span></button>
+    <button id="touch-rpg" aria-label="Fire RPG"><img src="assets/art/rpg-print.svg?v=20261224-online" alt=""><span>Fire</span></button>
     <button id="touch-bomb" aria-label="Plant bomb">Bomb</button>
   </div>
   <div id="stick" aria-hidden="true"><i></i></div>
   <dialog id="instructions" class="box" aria-labelledby="guide-title">
     <h1 id="guide-title">How to play</h1>
-    <p>Outlast your rivals for three rounds. One hit ends your run. Watch for closing walls in the last 25 seconds.</p>
+    <p>Outlast your rivals for three rounds, or play friends online: last one standing wins. One hit ends your run. Watch for closing walls in the last 25 seconds.</p>
     <div class="keys">
       <span>Move</span><b>WASD / Arrows</b><span>Plant a bomb</span><b>Space</b>
       <span>Fire RPG</span><b>E</b><span>Change camera</span><b>C</b><span>Pause</span><b>Esc</b>
@@ -124,11 +127,46 @@
     <p class="touch-tip">Drag to move. Tap to plant or use the Bomb button. Tap the RPG button to fire.</p>
     <p>Place up to two bombs at once. Wooden crates break in one hit. Metal straps take two.</p>
     <div class="drops">
-      <p><img src="assets/art/rpg-print.svg?v=20261214-ankles" alt=""><strong>RPG</strong> Three shots</p>
-      <p><img src="assets/art/range-print.svg?v=20261214-ankles" alt=""><strong>Viagra</strong> +1 blast range</p>
-      <p><img src="assets/art/speed-print.svg?v=20261214-ankles" alt=""><strong>Voodoo Ranger</strong> +30% speed for 10s</p>
+      <p><img src="assets/art/rpg-print.svg?v=20261224-online" alt=""><strong>RPG</strong> Three shots</p>
+      <p><img src="assets/art/range-print.svg?v=20261224-online" alt=""><strong>Viagra</strong> +1 blast range</p>
+      <p><img src="assets/art/speed-print.svg?v=20261224-online" alt=""><strong>Voodoo Ranger</strong> +30% speed for 10s</p>
     </div>
     <form method="dialog"><button class="big-button">Got it</button></form>
+  </dialog>
+  <dialog id="online" class="box" aria-labelledby="online-title">
+    <div id="online-start">
+      <h1 id="online-title">Play online</h1>
+      <p>Up to four players. Create a room and share the code, or join a friend's.</p>
+      <button id="room-create" class="big-button">Create room</button>
+      <form id="room-join" class="join-row">
+        <label for="room-code" class="sr">Room code</label>
+        <input id="room-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Room code">
+        <button class="guide-button join-go" type="submit">Join</button>
+      </form>
+      <p id="online-status" class="online-status" role="status"></p>
+      <button id="online-close" class="guide-button" type="button">Back</button>
+    </div>
+    <div id="online-lobby" hidden>
+      <h1>Room</h1>
+      <button id="lobby-code" class="room-code" title="Copy code" aria-label="Room code, copy">------</button>
+      <button id="lobby-link" class="guide-button copy-link" type="button">Copy invite link</button>
+      <ol class="slots" aria-label="Players">
+        <li class="slot" data-slot="0"><img alt=""><b></b><span></span></li>
+        <li class="slot" data-slot="1"><img alt=""><b></b><span></span></li>
+        <li class="slot" data-slot="2"><img alt=""><b></b><span></span></li>
+        <li class="slot" data-slot="3"><img alt=""><b></b><span></span></li>
+      </ol>
+      <div class="lobby-pick" role="group" aria-label="Your fighter">
+        <button id="lobby-prev" class="pick-arrow" aria-label="Previous fighter">‹</button>
+        <span id="lobby-fighter"></span>
+        <button id="lobby-next" class="pick-arrow" aria-label="Next fighter">›</button>
+      </div>
+      <p id="lobby-arena" class="lobby-arena"></p>
+      <p id="lobby-status" class="online-status" role="status"></p>
+      <p id="lobby-count" class="lobby-count" hidden></p>
+      <button id="lobby-ready" class="big-button" aria-pressed="false">Ready</button>
+      <button id="lobby-leave" class="guide-button" type="button">Leave room</button>
+    </div>
   </dialog>
   <div id="loading" class="overlay" role="status">
     <img src="assets/logo.webp" alt="Bungerman 3D">
@@ -136,7 +174,7 @@
     <button class="big-button" hidden>Reload</button>
   </div>
 </main>
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=20261214-ankles"}}</script>
-<script type="module" src="src/main.js?v=20261214-ankles"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=20261224-online"}}</script>
+<script type="module" src="src/main.js?v=20261224-online"></script>
 </body>
 </html>

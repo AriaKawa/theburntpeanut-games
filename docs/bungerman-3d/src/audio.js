@@ -1,4 +1,4 @@
-import { createEffects, sampleRate } from './sounds.js?v=20261214-ankles';
+import { createEffects, sampleRate } from './sounds.js?v=20261224-online';
 
 // UI and in-game effects share a limiter. Music has its own output and mute.
 export class ArcadeAudio {
