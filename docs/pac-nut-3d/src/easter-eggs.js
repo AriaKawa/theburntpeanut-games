@@ -16,6 +16,15 @@ const PAL = {
   D: '#1d6e31', // glass shade
   y: '#f6c33a', // label and cap
   o: '#c98b12', // label shade
+  B: '#a9c4dc', // portrait backdrop
+  h: '#141218', // hair
+  s: '#f2c9a2', // skin
+  S: '#d9a27a', // skin shade
+  m: '#9a4848', // mouth
+  u: '#2c2c34', // suit
+  U: '#454552', // suit seam
+  F: '#d9a63c', // frame
+  f: '#8f6420', // frame shade
 };
 
 // Facing right. The tail curls off the back.
@@ -51,6 +60,36 @@ const RAT_BABY = [
   'p..kpk..kpk.....',
   '.p..............',
 ];
+
+// The framed portrait propped up behind the rats (a pixel caricature, just for fun).
+const PORTRAIT_INNER = [
+  'BBBBBBBBBBBBBBBBBBBB',
+  'BBBBBkkkkkkkkkkBBBBB',
+  'BBBBkhhhhhhhhhhkBBBB',
+  'BBBBkhhhhhhhhhhkBBBB',
+  'BBBBkhhhhhhhhhhkBBBB',
+  'BBBkSShhhhhhhhSSkBBB',
+  'BBBkSSShhhhhhSSSkBBB',
+  'BBBksssssssssssskBBB',
+  'BBkssseesssseessskBB',
+  'BBksssssssssssssskBB',
+  'BBkSsssssSSsssssSkBB',
+  'BBkSssssssssssssSkBB',
+  'BBkSsssmmmmmmsssSkBB',
+  'BBBkSssssssssssSkBBB',
+  'BBBBkSSssssssSSkBBBB',
+  'BBBBBkkSSSSSSkkBBBBB',
+  'BBBkkkuuSSSSuukkkBBB',
+  'BBkuuuuuUUUUuuuuukBB',
+  'BkuuuuuuuUUuuuuuuukB',
+  'kuuuuuuuuyuuuuuuuuuk',
+  'kuuuuuuuuUuuuuuuuuuk',
+  'kuuuuuuuuyuuuuuuuuuk',
+  'kuuuuuuuuUuuuuuuuuuk',
+  'kuuuuuuuuuuuuuuuuuuk',
+];
+const PORTRAIT = ['k'.repeat(26), 'k' + 'F'.repeat(24) + 'k', 'kF' + 'f'.repeat(22) + 'Fk',
+  ...PORTRAIT_INNER.map(r => 'kFf' + r + 'fFk'), 'kF' + 'f'.repeat(22) + 'Fk', 'k' + 'F'.repeat(24) + 'k', 'k'.repeat(26)];
 
 const BOTTLE = [
   '...kkkk...',
@@ -105,6 +144,7 @@ export const EGG_SPOTS = { rats: [-6.5, -17.6], bottles: [7.5, -17.4] };
 
 export function addNeighborhoodEggs(group, ground) {
   const [rx, rz] = EGG_SPOTS.rats, [bx, bz] = EGG_SPOTS.bottles;
+  stand(group, pixelTexture(PORTRAIT), rx + .1, ground, rz + .4, .072); // board side of the family
   stand(group, pixelTexture(RAT), rx - 1.3, ground, rz, .095);
   stand(group, pixelTexture(RAT_MUM, { flip: true }), rx + 1.4, ground, rz - .2, .088);
   stand(group, pixelTexture(RAT_BABY), rx + .1, ground, rz + .6, .08);
@@ -115,4 +155,4 @@ export function addNeighborhoodEggs(group, ground) {
   return [rx, rz, bx, bz];
 }
 
-export const _grids = { RAT, RAT_MUM, RAT_BABY, BOTTLE, PAL };
+export const _grids = { RAT, RAT_MUM, RAT_BABY, BOTTLE, PORTRAIT, PAL };
