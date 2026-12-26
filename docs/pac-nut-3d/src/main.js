@@ -1,5 +1,5 @@
 import { G, on, start, pause, toReady, setDirection, fire, update, makeLevel } from './rules.js?v=20261218b';
-import * as view from './scene.js?v=20261226';
+import * as view from './scene.js?v=20261226b';
 import * as sfx from './audio.js?v=20261218b';
 
 const $ = s => document.querySelector(s);

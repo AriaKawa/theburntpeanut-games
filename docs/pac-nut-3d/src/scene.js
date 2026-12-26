@@ -88,6 +88,16 @@ function aimAlong(dir) {
   const {x, y} = dirs[dir];
   aim.set(x * viewRight.x + y * viewRight.z, x * viewUp.x + y * viewUp.z).normalize();
 }
+// One fixed, upright pose per facing art, in screen space, so the rifle always matches the
+// drawn peanut whatever the camera does. Left is a mirror, never a half turn, so it can't
+// end up upside down; on the vertical poses the magazine faces out, away from his body.
+// dx, dy: barrel direction on screen. side: how far out to his side, in peanut widths.
+const POSE = {
+  right: { ang: 0, sx: 1, sy: 1, dx: 1, dy: 0, side: .2, len: 1.06 },
+  left: { ang: 0, sx: -1, sy: 1, dx: -1, dy: 0, side: -.2, len: 1.06 },
+  up: { ang: Math.PI / 2, sx: 1, sy: 1, dx: 0, dy: 1, side: .36, len: .92 },
+  down: { ang: -Math.PI / 2, sx: 1, sy: -1, dx: 0, dy: -1, side: .36, len: .92 },
+};
 
 const yawFor = d => { const v = dirs[d]; return Math.atan2(-v.y, v.x); };
 
@@ -734,35 +744,35 @@ export function render(dt) {
   peanutHalo.visible = peanut.visible;
   peanutLight.color.set(armed ? th.accent : '#ffc27a');
 
-  // Follow the waddle at the waist. Vertical poses always carry on screen
-  // right. Mirror the profile on left/down so the magazine stays outwards.
-  gun.visible = armed && fade > .5;
-  const firing = gun.visible && G.flashTimer > 0;
+  // Follow the waddle at the waist, posed from the art actually drawn (walk.shown) so it
+  // turns with the card flip and squeezes with it.
+  gun.visible = armed && fade > .5 && !dying;
+  const pose = POSE[walk.shown] || POSE.down;
+  // The muzzle flash only while the drawn facing matches the way the shots go.
+  const firing = gun.visible && G.flashTimer > 0 && walk.shown === face && walk.flip === 0;
   if (firing && !wasFiring) muzzle = 1;
   wasFiring = firing;
   muzzle *= Math.exp(-dt * 14);
   flash.visible = firing;
   flashLight.intensity = gun.visible ? 9 * muzzle : 0;
-  if (armed) {
+  if (gun.visible) {
     viewRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
     viewUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
-    aimAlong(P.dir);
-    const vertical = Math.abs(aim.y);
-    const length = 1.06 - .14 * vertical;
-    const angle = Math.atan2(aim.y, aim.x);
-    const flip = face === 'left' || face === 'down' ? -1 : 1;
-    const x = (.1 * aim.x + .27 * vertical) * peanut.scale.x;
-    const y = (.46 - .045 * aim.y) * peanut.scale.y;
+    const length = pose.len;
+    const x = pose.side * peanut.scale.x, y = (.46 - .045 * pose.dy) * peanut.scale.y;
     const tilt = peanut.material.rotation;
     gun.position.copy(peanut.position)
       .addScaledVector(viewRight, x * Math.cos(tilt) - y * Math.sin(tilt))
       .addScaledVector(viewUp, x * Math.sin(tilt) + y * Math.cos(tilt));
     gun.quaternion.copy(camera.quaternion);
-    gun.rotateZ(angle);
-    gun.scale.set(length, length * flip, 1);
-    const tip = length * (1 - receiver);
-    flash.position.copy(gun.position).addScaledVector(viewRight, aim.x * tip).addScaledVector(viewUp, aim.y * tip);
-    flash.material.rotation = angle;
+    gun.rotateZ(pose.ang);
+    // Squeeze the rifle's on-screen width with the card flip.
+    const squeeze = flipScale;
+    if (pose.dy === 0) gun.scale.set(length * pose.sx * squeeze, length * pose.sy, 1);
+    else gun.scale.set(length * pose.sx, length * pose.sy * squeeze, 1);
+    const tip = length * (1 - receiver) * (pose.dy === 0 ? squeeze : 1);
+    flash.position.copy(gun.position).addScaledVector(viewRight, pose.dx * tip).addScaledVector(viewUp, pose.dy * tip);
+    flash.material.rotation = Math.atan2(pose.dy, pose.dx);
     flash.scale.set(.66 * muzzle, .49 * muzzle, 1);
     flashLight.position.copy(flash.position);
   }
@@ -794,7 +804,7 @@ export function render(dt) {
     if (!bl) return;
     aimAlong(bl.dir);
     b.position.set(wx(bl.x), 0, wz(bl.y))
-      .addScaledVector(viewRight, .28 * Math.abs(aim.y))
+      .addScaledVector(viewRight, POSE.up.side * 1.05 * Math.abs(aim.y))
       .addScaledVector(viewUp, .64);
     b.material.rotation = Math.atan2(aim.y, aim.x);
     // Let the trail grow out of the muzzle instead of drawing through Peanut.
