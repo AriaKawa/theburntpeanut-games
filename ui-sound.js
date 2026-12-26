@@ -68,7 +68,12 @@ document.addEventListener('pointerover', event => {
 document.addEventListener('focusin', event => {
   if (control(event.target)?.matches(':focus-visible')) sound('hover');
 });
-let navigating = false;
+let pendingNavigation = null;
+function clearPendingNavigation() {
+  if (pendingNavigation !== null) clearTimeout(pendingNavigation);
+  pendingNavigation = null;
+}
+window.addEventListener('pagehide', clearPendingNavigation);
 document.addEventListener('click', event => {
   const element = control(event.target);
   if (!element || element === toggle || event.defaultPrevented || !enabled) return;
@@ -80,11 +85,16 @@ document.addEventListener('click', event => {
     !link.hasAttribute('download') && event.button === 0 &&
     !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
     /^https?:$/.test(link.protocol) && link.origin === location.origin;
-  if (sameTab && context) {
+  // Keep fragments native, and never leave a stale guard after a navigation or Back.
+  const differentDocument = link && (link.pathname !== location.pathname || link.search !== location.search);
+  if (sameTab && differentDocument && context) {
     event.preventDefault();
-    if (navigating) return;
-    navigating = true;
-    setTimeout(() => location.assign(link.href), 150);
+    clearPendingNavigation();
+    const destination = link.href;
+    pendingNavigation = setTimeout(() => {
+      pendingNavigation = null;
+      location.assign(destination);
+    }, 150);
   }
   if (context?.state === 'running') sound('click');
   else context?.resume().then(() => sound('click')).catch(() => {});
