@@ -1,6 +1,7 @@
 // 3D presentation of the Pac Nut rules: textured maze, billboarded art, lights, effects and cameras.
 import * as THREE from '../vendor/three.module.js?v=20261212a';
 import { G, W, H, TUNNEL_ROW, dirs, pos } from './rules.js?v=20261218b';
+import { addNeighborhoodEggs, EGG_SPOTS } from './easter-eggs.js?v=20261226';
 
 const WALL_H = .95, INSET = .2;
 const wx = x => x - W / 2, wz = y => y - H / 2;
@@ -333,7 +334,9 @@ function buildWorld(th) {
   }
   if (w.prop) {
     const map = load(w.prop);
+    const eggs = th.id === 'neighborhood' ? Object.values(EGG_SPOTS) : [];
     for (const [x, z, s] of spots) {
+      if (eggs.some(([ex, ez]) => Math.abs(x - ex) < 6 && Math.abs(z - ez) < 14)) continue; // keep the extras clear
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, alphaTest: .3, fog: true }));
       sp.center.set(.5, .04);
       const size = 7 * s;
@@ -341,6 +344,7 @@ function buildWorld(th) {
       sp.position.set(x, -BASE_DROP, z);
       world.add(sp);
     }
+    if (th.id === 'neighborhood') addNeighborhoodEggs(world, -BASE_DROP);
   } else {
     // Basalt crags standing in the lava sea, lit from below by its glow.
     const heatMap = canvasTexture(64, (c, n) => {
